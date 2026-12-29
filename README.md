@@ -1,2 +1,48 @@
-# GuitarAnalyze
-弦拍 · macOS 离线指弹吉他练习工具。演奏视频与六线谱逐拍同步，支持实时双手指法、力度、变速、循环和节拍器。
+# GuitarAnalyze · 弦拍
+
+在六线谱上点一个音，视频就跳到演奏这一音的位置。放慢速度看右手怎么拨弦，同时在指板上看清左手已经按好的和弦。
+
+**[下载 macOS 版 v1.6.1](https://github.com/john2-ui/GuitarAnalyze/releases/download/v1.6.1/GuitarAnalyze-v1.6.1-macOS-arm64.zip)**　·　[查看版本与校验文件](https://github.com/john2-ui/GuitarAnalyze/releases/latest)　·　[练习指南](docs/PRACTICE.md)　·　[加歌与校谱](docs/DEVELOPMENT.md)
+
+适用于 Apple 芯片 Mac，macOS 13 及以上。解压后打开 **弦拍.app**。三首演奏视频、同步六线谱和合成音均已内置，练习时无需联网。应用使用本机临时签名，未经 Apple 公证，macOS 可能限制首次打开。也可以在本机从源码构建。
+
+![Hotel California 第一小节的演奏画面、同步谱面和双手指法](docs/preview.png)
+
+## 先试一小节
+
+1. 点击左上角曲名，选择 **Hotel California**。按 `G` 跳到第 1 小节，点四弦上的第一个 **9**。
+2. 指板亮色标出当前拨响的四弦 9 品，浅色保留食指横按与五弦上的无名指。按 `]` 前进一个音，观察手型怎样保持。
+3. 在谱面拖选范围，打开循环，调到 **0.5×**。用空格播放或暂停，按 `,` 和 `.` 逐帧查看动作。
+
+## 曲目与功能
+
+| 曲目 | 小节数 | 建议练习 |
+| --- | ---: | --- |
+| Canon (2025) | 186 | 第 10 小节的换和弦、第 106 小节的双音击弦 |
+| Hotel California | 122 | 第 17 小节的拍弦、第 65 小节的人工泛音 |
+| Merry Go Round | 224 | 变调夹夹第 3 品，试试第 125 小节的 7/8 拍 |
+
+- 用节拍器预备数拍，保存循环区间和速度，单独听原声、合成音或两者混音。
+- 编辑弦位、品位、左右手指法和逐弦力度。视频同步可整体微调，也能单独校准一个拍位。
+- 日间、夜间和跟随系统三种外观可选。个人练习片段、指法修改和校准记录保存在本机。
+- 部分指法与力度由画面和原声推定，可按自己的弹法调整。当前版本添加新曲需要准备数据并重新构建。
+
+## 从源码构建
+
+在装有 Xcode Command Line Tools 的 Apple 芯片 Mac 上执行以下命令。
+
+```sh
+git clone https://github.com/john2-ui/GuitarAnalyze.git
+cd GuitarAnalyze
+./build.sh site ./build/弦拍.app
+codesign --verify --deep --strict --verbose=2 ./build/弦拍.app
+open ./build/弦拍.app
+```
+
+源码包含完整的三首视频。构建脚本会将 `media/film.mp4.aa` 和 `media/film.mp4.ab` 还原为《Canon》的原始视频并校验 SHA-256。其余两首位于 `site/`。无需 Git LFS 或额外下载素材。
+
+`main.swift` 负责 AppKit 窗口与 WebKit 集成。`site/` 包含播放器、谱面、指法、合成器及曲目数据。`./test.sh` 在独立测试应用中检查视频、声音和本地存储。三曲数据检查另需 Node.js，详见[开发指南](docs/DEVELOPMENT.md)。
+
+## 素材与署名
+
+演奏者为郑晟河（Sungha Jung）。练习谱参考 Songsterr 上的用户编配，并结合演奏画面和原声校订。音乐、演奏视频、谱面及第三方图标的权利归各自权利人所有。图标许可见 [Lucide-LICENSE.txt](site/Lucide-LICENSE.txt)。

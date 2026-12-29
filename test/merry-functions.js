@@ -1,0 +1,35 @@
+const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms)),assert=(x,msg)=>{if(!x)throw Error(msg)};
+const jump=async n=>{$('jump').click();$('jumpNo').value=n;$('go').requestSubmit();await sleep(130)};
+const v=$('film');v.muted=true;
+const key=async k=>{document.body.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,key:k}));await sleep(75)};
+const check=()=>({loc:$('posText').textContent,left:$('handGuide').textContent,right:$('pickGuide').textContent,force:$('levelName').textContent,t:v.currentTime});
+const info={};
+assert(isMerry,'song');assert(document.querySelectorAll('.hotelNote').length===1314,'notes');
+assert(document.querySelectorAll('.beatMarks span').length===673,'beats');
+assert(document.querySelectorAll('.measure').length===224,'measures');
+assert(document.querySelectorAll('.articulation').length===99,'tech');
+await jump(6);await key('ArrowRight');await key('ArrowRight');info.slide=check();assert(info.slide.right.includes('滑音免拨'),'slide');
+await jump(31);await key('ArrowRight');info.harmonic=check();assert(info.harmonic.left.includes('自然泛音'),'NH');
+await jump(125);const tm=new Map(MERRY.timeline.map(([q,t])=>[q,t]));let base=tm.get(380);
+assert(Math.abs(v.currentTime-base)<.005,'7/8 jump');
+for(let i=1;i<7;i++){
+ await key('ArrowRight');const t=tm.get(380+i/2);
+ assert(Math.abs(v.currentTime-t)<.005&&$('posText').textContent.includes('第 '+(i+1)+' 拍'),'7/8 beat '+i+' '+v.currentTime+' '+t);
+}
+info.seven=check();await key('ArrowRight');assert(+$('barNo').textContent===126,'next bar');await key('ArrowLeft');assert(+$('barNo').textContent===125,'back into uneven');
+$('loop').click();assert($('barNo').textContent==='125','loop start');
+$('setLoop').click();assert($('aNo').value==='125'&&$('bNo').value==='125'&&Math.abs(+$('bBeat').value-383.5)<.00001,'end picker');
+$('closePopup').click();$('loop').click();
+await jump(138);assert(Math.abs(v.currentTime-tm.get(410.5))<.005,'repetition');
+await jump(144);assert(Math.abs(v.currentTime-tm.get(422.5))<.005,'second ending');
+await jump(222);info.tail=check();assert($('pickGuide').textContent.includes('扫弦'),'strum');
+await jump(224);info.rest=check();assert(info.rest.right.includes('休止'),'rest');
+await jump(1);$('strength').click();assert($('modal').open,'velocity edit');assert(!$('pick2').disabled,'third string');
+$('pick2').value='m';$('pick2').dispatchEvent(new Event('change'));
+$('force2').value=35;$('force2').dispatchEvent(new Event('input'));$('saveFret').click();await sleep(60);
+info.man=check();assert(info.man.right.includes('中指')&&info.man.force==='pp','pick/vel save: '+JSON.stringify(info.man));
+$('edit').click();$('autoPicks').click();$('autoLevel').click();$('saveFret').click();await sleep(60);info.restored=check();
+assert(info.restored.force!=='pp'&&!info.restored.right.includes('自定'),'restore');
+await jump(125);await sleep(80);
+assert(!window.__webErrors.length,'errors '+window.__webErrors);
+return {info:JSON.stringify(info),scroll:$('studio').scrollHeight-$('studio').clientHeight};

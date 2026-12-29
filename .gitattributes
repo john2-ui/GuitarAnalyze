@@ -1,0 +1,6 @@
+*.mp4 binary
+*.mp4.?? binary
+*.icns binary
+*.png binary
+*.jpg binary
+*.sh text eol=lf

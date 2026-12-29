@@ -1,0 +1,332 @@
+.theme-switching button {
+  transition: none;
+}
+#nightMode {
+  width: 36px;
+  padding: 0;
+  flex-shrink: 0;
+}
+#nightMode svg {
+  width: 20px;
+  height: 20px;
+}
+:root:not([data-theme='dark']) #nightMode .sun,
+:root[data-theme='dark'] #nightMode .moon {
+  display: none;
+}
+
+/* The sheet is the darkest surface. Blue marks the left hand, mint the right. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ink: #e3eaf6;
+  --sub: #a4b4cc;
+  --edge: #2c394d;
+  --bg: #101620;
+  --blue: #91b8ff;
+  --pale: #213a60;
+  --surface: #141b27;
+  --sheet: #101722;
+  --panel: #1b2535;
+  --control: #c7d3e7;
+  --hover: #253349;
+  --active-bar: #1c304d;
+  --mint: #7ce0c6;
+  --action: #3669dc;
+  background: var(--surface);
+}
+[data-theme='dark'] body,
+[data-theme='dark'] header,
+[data-theme='dark'] footer {
+  background: var(--surface);
+}
+[data-theme='dark'] button {
+  color: var(--control);
+}
+[data-theme='dark'] button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+[data-theme='dark'] button:active {
+  background: #344767;
+}
+[data-theme='dark'] button.on,
+[data-theme='dark'] button.selected,
+[data-theme='dark'] .practice .pair:has(.on) button {
+  color: var(--blue);
+  background: var(--pale);
+}
+[data-theme='dark'] button.primary,
+[data-theme='dark'] #pop .multi .primary,
+[data-theme='dark'] #play {
+  background: var(--action);
+  color: white;
+}
+[data-theme='dark'] button.primary:hover,
+[data-theme='dark'] #pop .multi .primary:hover,
+[data-theme='dark'] #play:hover {
+  background: #4275e6;
+}
+[data-theme='dark'] #nightMode {
+  color: #f4cf85;
+}
+[data-theme='dark'] #library svg,
+[data-theme='dark'] time,
+[data-theme='dark'] #tempo,
+[data-theme='dark'] .songInfo small {
+  color: var(--sub);
+}
+[data-theme='dark'] #elapsed {
+  color: var(--blue);
+}
+[data-theme='dark'] .sheethead {
+  border-color: var(--edge);
+}
+[data-theme='dark'] #jump {
+  background: #202b3d;
+}
+[data-theme='dark'] #jump:hover {
+  background: var(--hover);
+}
+[data-theme='dark'] #paper {
+  background: var(--sheet);
+  scrollbar-color: #45546b transparent;
+}
+
+/* Recolor only the static music. Screen removes the paper behind the original
+   PNGs and the white patches around time signatures in the vector staves. */
+[data-theme='dark'] .measure img {
+  filter: invert(1) hue-rotate(180deg) brightness(0.91);
+  mix-blend-mode: screen;
+}
+[data-theme='dark'] .hotel .measure img {
+  filter: invert(1) hue-rotate(180deg) brightness(0.85);
+}
+[data-theme='dark'] .measure:hover:before,
+[data-theme='dark'] .measure:hover:not(.active) .tabDigit {
+  background: #182437;
+}
+[data-theme='dark'] .measure.active:before,
+[data-theme='dark'] .measure.active .tabDigit {
+  background: var(--active-bar);
+}
+[data-theme='dark'] .mLabel,
+[data-theme='dark'] .beatMarks span,
+[data-theme='dark'] .tune {
+  color: var(--sub);
+}
+[data-theme='dark'] .active .mLabel,
+[data-theme='dark'] .measure.active .beatMarks span.hit {
+  color: var(--blue);
+}
+[data-theme='dark'] .measure.active .beatMarks span {
+  color: #a9bddb;
+}
+[data-theme='dark'] .measure .tabDigit {
+  background: var(--sheet);
+  color: var(--ink);
+}
+[data-theme='dark'] .hotelNote {
+  color: #e4ebf6;
+}
+[data-theme='dark'] .articulation,
+[data-theme='dark'] .hotelNote.revisedNote {
+  color: #89b9ff;
+}
+[data-theme='dark'] .hotelNote.personal,
+[data-theme='dark'] .measure .correction {
+  color: #bad4ff;
+  background: #263e61;
+  box-shadow: 0 0 0 1px #6287c4;
+}
+[data-theme='dark'] .hotelNote.removed {
+  background: #9caec7;
+  box-shadow: none;
+}
+[data-theme='dark'] .hotelNote.now {
+  color: #081a33;
+  background: #9dc6ff;
+  box-shadow: 0 0 0 1px #9dc6ff;
+}
+[data-theme='dark'] #cursor,
+[data-theme='dark'] .hoverline {
+  box-shadow: 0 0 0 0.6px #0d152480;
+}
+[data-theme='dark'] .hoverline {
+  background: #91b8ffaa;
+}
+[data-theme='dark'] .loopband,
+[data-theme='dark'] #cycle {
+  background: #699aff22;
+  border-color: #7ea6ee;
+}
+[data-theme='dark'] #back {
+  background: var(--panel);
+  color: var(--blue);
+}
+[data-theme='dark'] #beats b:not(.hit),
+[data-theme='dark'] #meter i:not(.filled) {
+  background: #43516a;
+}
+[data-theme='dark'] #board {
+  background: linear-gradient(165deg, #243248, #18253a);
+  box-shadow: inset 0 0 0 1px #354359;
+}
+[data-theme='dark'] #handMode,
+[data-theme='dark'] #pickMode {
+  border-color: #3a495e;
+}
+[data-theme='dark'] #handMode.on {
+  color: #a2c6ff;
+  background: #1b3355;
+  border-color: #325582;
+}
+[data-theme='dark'] #pickMode.on {
+  color: var(--mint);
+  background: #12332f;
+  border-color: #23534e;
+}
+[data-theme='dark'] #handGuide .handSource,
+[data-theme='dark'] #pickGuide .handSource,
+[data-theme='dark'] #strength {
+  color: var(--sub);
+}
+[data-theme='dark'] #handGuide .finger,
+[data-theme='dark'] #pickGuide .pluck,
+[data-theme='dark'] #levelWord {
+  color: var(--control);
+}
+[data-theme='dark'] #handGuide .finger b,
+[data-theme='dark'] #levelName {
+  color: var(--blue);
+}
+[data-theme='dark'] #handGuide .techTip {
+  color: #92d1f5;
+}
+[data-theme='dark'] #pickGuide .pluck b,
+[data-theme='dark'] #pickGuide .pluck small {
+  color: var(--mint);
+}
+[data-theme='dark'] #meter i.filled {
+  background: var(--blue);
+}
+[data-theme='dark'] #strength:hover,
+[data-theme='dark'] .practice .pair:has(.on) button:hover {
+  background: var(--hover);
+}
+[data-theme='dark'] .practice button {
+  color: var(--control);
+}
+[data-theme='dark'] .practice button.on {
+  color: var(--blue);
+}
+[data-theme='dark'] #hoverTime {
+  color: var(--bg);
+}
+[data-theme='dark'] input[type='range'] {
+  background: linear-gradient(to right, var(--blue) 0 var(--val), #3e4d67 var(--val) 100%);
+}
+[data-theme='dark'] input[type='range']::-webkit-slider-thumb {
+  box-shadow: 0 0 0 2px var(--surface);
+}
+[data-theme='dark'] #pop,
+[data-theme='dark'] dialog,
+[data-theme='dark'] #toast {
+  background: var(--panel);
+  border: 1px solid #384861;
+  box-shadow: 0 12px 44px #0007;
+}
+[data-theme='dark'] dialog::backdrop {
+  background: #02071399;
+}
+[data-theme='dark'] .list > div {
+  border-color: var(--edge);
+}
+[data-theme='dark'] input:not([type='range']),
+[data-theme='dark'] select,
+[data-theme='dark'] kbd {
+  background: #111a29;
+  color: var(--ink);
+  border-color: #3a4a62;
+}
+[data-theme='dark'] input:focus,
+[data-theme='dark'] select:focus {
+  border-color: var(--blue);
+}
+[data-theme='dark'] #pop button:hover:not(.primary),
+[data-theme='dark'] dialog button:hover:not(.primary),
+[data-theme='dark'] .quickSpots button {
+  background: var(--hover);
+  color: var(--blue);
+}
+[data-theme='dark'] #handWarning {
+  color: #ffc281;
+}
+[data-theme='dark'] #modal:has(.levelFields) .cell button,
+[data-theme='dark'] .levelFields label span,
+[data-theme='dark'] #forceValue {
+  color: var(--blue);
+}
+[data-theme='dark'] .levelControl {
+  color: var(--control);
+}
+
+/* The sun and moon keep their one-click action. The chevron selects a policy. */
+.appearanceTools {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.appearanceTools #nightMode {
+  border-radius: 8px 4px 4px 8px;
+  width: 32px;
+}
+#appearance {
+  padding: 0 5px 0 3px;
+  border-radius: 4px 8px 8px 4px;
+  gap: 4px;
+  height: 34px;
+  width: auto;
+}
+#appearance[aria-expanded='true'] {
+  color: var(--blue);
+  background: var(--pale);
+}
+#appearance[aria-expanded='true'] i {
+  transform: rotate(180deg);
+}
+.systemBadge {
+  font-size: 12px;
+  font-weight: 580;
+  color: var(--blue);
+}
+:root:not([data-appearance='system']) .systemBadge {
+  display: none;
+}
+#pop:has(#themeList) {
+  width: 250px;
+  padding: 11px;
+}
+#pop:has(#themeList) .pophead {
+  margin: 0 7px 8px;
+}
+#themeList {
+  display: grid;
+  gap: 3px;
+}
+.themeChoice {
+  width: 100%;
+  height: 40px;
+  gap: 9px;
+  justify-content: flex-start;
+}
+.themeChoice .sub {
+  font-size: 12px;
+}
+.themeChoice.on .sub {
+  color: inherit;
+}
+.themeChoice [data-i='Check'] svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.3;
+}

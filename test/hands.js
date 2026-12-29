@@ -1,0 +1,13 @@
+const $=id=>document.getElementById(id),wait=ms=>new Promise(res=>setTimeout(res,ms));
+const jump=async n=>{$('jump').click();$('jumpNo').value=n;$('go').requestSubmit();await wait(160)};
+$('film').muted=true;
+await jump(10);
+let label=$('handGuide').textContent;
+if(!label.includes('6弦3品无名指')||!label.includes('2弦3品小指'))throw Error('incorrect labels '+label);
+$('edit').click();$('finger5').value='2';$('finger5').dispatchEvent(new Event('change'));$('saveFret').click();await wait(100);
+const update=$('handGuide').textContent;
+if(!update.includes('6弦3品中指'))throw Error('edit '+update);
+$('edit').click();$('autoFingers').click();$('saveFret').click();await wait(100);
+$('handMode').click();if(!$('handGuide').hidden)throw Error('mode');
+$('handMode').click();
+return {errors:window.__webErrors,label,update,now:$('handGuide').textContent};
