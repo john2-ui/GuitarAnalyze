@@ -103,7 +103,7 @@ window.Chords = (() => {
       return { pc, name:letters[letter] + (delta < 0 ? '♭' : '♯').repeat(Math.abs(delta)) };
     });
     const shape = relative(root) + type + (bass ? '/' + relative(bass) : '');
-    return {name:display(text),shape:display(shape),tones,bass:bass && display(bass)};
+    return {bassPC:(noteNumber(bass||root)+12)%12,name:display(text),shape:display(shape),tones,bass:bass && display(bass)};
   }
   function forBar(song, bar) {
     const entry = charts[song]?.[bar.n];
@@ -113,5 +113,28 @@ window.Chords = (() => {
       return {...symbol(name), beat, local:(beat-1)*bar.unit};
     });
   }
-  return {forBar};
+  // One playable reference voicing per chord, string 6 to string 1.
+  // These illustrate the complete harmony, not the exact notes of an arpeggio.
+  const grips={
+    C:'x32010',G:'320003',Am7:'x02010',Em:'022000',F:'133211','C/E':'032010',
+    G7:'320001',Em7:'020000',Dm7:'xx0211',G7sus4:'330011',Gsus4:'330013',Am:'x02210',Dm:'xx0231',
+    Bm:'x24432','F#':'244322',A:'x02220',Asus4:'x02230',E9:'020102',D:'xx0232','D/F#':'2x0232',
+    'F#7':'242322',E:'022100',Eadd9:'024100',E7:'020100','F#7/E':'0x4322',
+    B7:'x21202',B:'x24442','Em/B':'x22000',D7:'xx0212',Gmaj7:'320002',
+    'C#m7b5':'x4545x',Bm7:'x24232','F#m7b5':'2x221x',Dsus4:'xx0233',A7:'x02020',
+    'C#/G#':'446664','C#7':'x46464','F#sus4':'244422',A6:'x02222',B5:'x244xx',
+    E7b9:'020101','Am/E':'002210',Fmaj7:'xx3210',Cmaj7:'x32000','B7/F#':'221202',
+    Fm:'133111','F#m':'244222','F#m/A':'x04222',Ebm7b5:'x6767x','G#7':'464544',
+    'C#m7':'x46454','G#m7':'464444','C#m':'x46654','G#':'466544','C#5':'x466xx',
+    'C#':'x46664','C#9':'x43444'
+  };
+  function voicing(song,n,chord){
+    const key=(song==='merry'?chord.shape:chord.name).replaceAll('♯','#').replaceAll('♭','b');
+    const shape=(key==='Bm' && song==='hotel' && n===1)?'799777':grips[key];
+    if(!shape)return null;
+    const pitches=[40,45,50,55,59,64],capo=song==='merry'?3:0;
+    const frets=Array.from(shape,t=>t==='x'?null:+t);
+    return {frets,notes:frets.flatMap((f,i)=>f===null?[]:[pitches[i]+capo+f])};
+  }
+  return {forBar,voicing};
 })();

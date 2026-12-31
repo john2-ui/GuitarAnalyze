@@ -39,7 +39,7 @@ if (song==='hotel') {
   check(names(1)==='Bm' && names(3)==='A Asus4 A' && names(6)==='D D/F♯ D','intro');
   check(piece.bars[17].chords[1].el.title.includes('F♯  A♯  C♯  E'),'dominant spelling');
 } else if (song==='merry') {
-  check(!names(1) && !names(122) && names(9)==='Gm','solo and rests');
+  check(!names(1) && !names(122) && names(9)==='Em','solo and rests');
   check(piece.bars[8].chords[0].el.title.includes('按 Em 指型'),'capo');
 } else {
   check(names(6)==='C/E' && names(64)==='Gsus4 G' && !names(186),'inversion and ending');
@@ -86,8 +86,17 @@ await seeked();
 check(change.classList.contains('sounding') && all('.chordLabel.sounding').length===1,'seek to change');
 key('ArrowLeft'); await seeked();
 check(!change.classList.contains('sounding') && all('.chordLabel.sounding').length===1,'previous harmony');
-v.playbackRate=2; await v.play();
-await until(()=>change.classList.contains('sounding'),'playing across change');
+const sounding=new Promise((resolve,reject)=>{
+  const observer=new MutationObserver(()=>{
+    if(change.classList.contains('sounding')){
+      clearTimeout(timeout);observer.disconnect();resolve();
+    }
+  });
+  const timeout=setTimeout(()=>{observer.disconnect();reject(Error('missed change at '+v.currentTime));},7000);
+  observer.observe(change,{attributes:true,attributeFilter:['class']});
+});
+v.playbackRate=1;await v.play();
+await sounding;
 v.pause(); await seeked();
 const pos=v.currentTime;
 notation('noteDegrees');

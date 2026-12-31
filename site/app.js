@@ -87,7 +87,7 @@
     levelEdits: {},
     handEdits: {},
     speed: 1,
-    video: 90,
+    video: 90, master: 100, lock: false,
     midi: 0,
     click: 54,
     accent: true,
@@ -99,19 +99,63 @@
     anchors: [],
     count: 0,
     auto: true,
+    camera:'full', preview:0,
+    mode:'play',layouts:{},hideBoard:false, chordText:merry?'shape':'real',
+    treble:100,bass:100,backing:100,
+    ramp:false, begin:50, goal:100, increment:5, every:3, rest:0, countRepeat:false,
   };
   try {
     Object.assign(cfg, JSON.parse(localStorage.getItem(settingsKey) || '{}'));
   } catch {}
+  const modes={play:'跟练',watch:'观摩',read:'读谱'};
+  if(!modes[cfg.mode])cfg.mode='play';
+  if(view.compact)cfg.mode='read';
+  else if(cfg.mode==='read')cfg.mode='play';
+  function storeLayout(){cfg.layouts[cfg.mode]={zoom:cfg.zoom,panels:cfg.panels};}
+  function displayMode(){
+    $('layoutName').textContent=modes[cfg.mode];
+    document.body.classList.toggle('noBoard',view.compact && cfg.hideBoard);
+  }
+  const undoKeys = ['anchors','offset','edits','handEdits','pickEdits','levelEdits','pins'];
+  const capture = () => JSON.stringify(Object.fromEntries(undoKeys.map(k => [k,cfg[k]])));
+  const undoStack = [], redoStack = [];
+  let snapshot = capture(), lastOffsetTime = 0, failedAt = 0;
+  function historyChange(redo) {
+    if (modal.open || drag) return;
+    const from = redo ? redoStack : undoStack;
+    if (!from.length) return toast(redo ? '没有可重做的操作' : '没有可撤销的操作');
+    endCount(); v.pause(); closePop();
+    (redo ? undoStack : redoStack).push(snapshot);
+    snapshot = from.pop();
+    const old = pos;
+    Object.assign(cfg, JSON.parse(snapshot));
+    lastOffsetTime = 0;
+    rebuildTime(); refreshNotes(); renderLoop();
+    if (!fresh) seek(time(old),{keep:true});
+    toast(redo ? '已重做' : '已撤销 · 按 ⇧⌘Z 可重做');
+  }
+  window.addEventListener('practice-history',e => historyChange(!!e.detail));
   function save() {
+    storeLayout();
+    const next = capture();
+    if (next !== snapshot) {
+      const prev = JSON.parse(snapshot);
+      const adjusting = prev.offset !== cfg.offset && JSON.stringify(prev.anchors) === JSON.stringify(cfg.anchors);
+      if (!adjusting || Date.now()-lastOffsetTime>550) undoStack.push(snapshot);
+      lastOffsetTime = adjusting ? Date.now() : 0;
+      if (undoStack.length>40) undoStack.shift();
+      redoStack.length=0;
+      snapshot=next;
+    }
     try {
-      localStorage.setItem(settingsKey, JSON.stringify(cfg));
+      localStorage.setItem(settingsKey, JSON.stringify(lessonReturn?{...cfg,speed:lessonReturn.speed}:cfg));
     } catch {
-      toast('未能保存设置，本次调整仅在窗口内生效');
+      failedAt=Date.now(); toast('未能保存设置，本次调整仅在窗口内生效');
     }
   }
   let toastId;
   function toast(msg) {
+    if (Date.now()-failedAt<1000) msg='未能保存设置，本次调整仅在窗口内生效';
     clearTimeout(toastId);
     $('toast').textContent = msg;
     $('toast').hidden = false;
@@ -241,7 +285,63 @@
   let zoom = 1,
     panX = 0,
     panY = 0,
-    lastVol = cfg.video || 90;
+    lastVol = cfg.master || 90;
+  const camera=window.handCamera(v,window.HandViews[song],$('camera'));
+  function changeCamera(value, persist=true) {
+    if(value!=='full' && zoom!==1) zoomAt(1);
+    cfg.camera=value;
+    camera.set(value);
+    $('bigHand').textContent=$('camera').selectedOptions[0].textContent;
+    if(persist) save();
+  }
+  $('camera').onchange=e=>{if(fresh)seekQ(0);changeCamera(e.target.value);};
+  $('bigHand').onclick=()=>{
+    if(fresh)seekQ(0);
+    changeCamera($('camera').options[($('camera').selectedIndex+1)%4].value);
+  };
+  const positionKey = 'xianpai.position.'+song;
+  const statsKey=positionKey+'.stats';
+  const day=()=>new Date().toLocaleDateString('sv-SE');
+  const stats={seconds:0,today:0,day:day(),laps:0,measures:{}};
+  try{Object.assign(stats,JSON.parse(localStorage.getItem(statsKey)||'{}'));}catch{}
+  function checkDay(){const today=day();if(stats.day!==today){stats.today=0;stats.day=today;}}
+  checkDay();
+  let playedFrom=null;
+  function countPractice(t){
+    const delta=playedFrom===null?0:(t-playedFrom)/cfg.speed;
+    playedFrom=t;
+    if(delta<=0||delta>1.5)return;
+    stats.seconds+=delta;stats.today+=delta;
+    const bar=barAt(quarter(t))+1;
+    stats.measures[bar]=(stats.measures[bar]||0)+delta;
+  }
+  function statsText(){
+    checkDay();
+    const peak=Object.entries(stats.measures).sort((a,b)=>b[1]-a[1])[0];
+    return '本曲今日 '+clock(stats.today)+' · 累计 '+clock(stats.seconds)+' · 循环 '+stats.laps+' 次'+(peak?'<br>练得最多　'+Number(peak[0])+' 小节 · '+clock(peak[1]):'');
+  }
+  let restored = false, storedAt = 0, cannotStore = false;
+  function remember(force=false) {
+    if (!restored || drag || (!force && Date.now()-storedAt<1100)) return;
+    storedAt = Date.now();
+    try {
+      checkDay();localStorage.setItem(statsKey,JSON.stringify(stats));
+      localStorage.setItem(positionKey,JSON.stringify({t:rawTime,fresh,loop:lessonReturn?lessonReturn.loop:loop,looping:lessonReturn?lessonReturn.looping:looping,metro}));
+    } catch {
+      if (!cannotStore) toast('播放位置只会保留到本次关闭窗口');
+      cannotStore=true;
+    }
+  }
+  window.addEventListener('pagehide',()=>remember(true));
+  document.addEventListener('visibilitychange',()=>{if(document.hidden) remember(true);});
+  function rangeText(a,b) {
+    const short = q => {
+      const i=barAt(q), bar=bars[i];
+      return (i+1)+'·'+Number((1+(q-bar.start)/bar.unit).toFixed(2));
+    };
+    const end=grid[indexAt(grid,b-0.00001,x=>x)];
+    return short(a)+(end>a+0.00001?' – '+short(end):'')+' 拍';
+  }
   const cursor = node('div');
   cursor.id = 'cursor';
   const hoverLine = node('div', 'hoverline');
@@ -375,7 +475,15 @@
     const h = harmonic ? (merry ? 19 : 12) : 0;
     return openMidi[s] + f + h;
   }
+  let voices;
+  function voiceFor(tick,n,row,k) {
+    const melody=voices.get(tick);
+    if (melody && melody.midi===n+(merry?3:0) && !row.slice(1,k).some((v,i)=>i%2===0&&Math.abs(v)===n))return 'treble';
+    if(n && n<=54 && !row.some((v,i)=>i%2===1 && v && Math.abs(v)<n))return 'bass';
+    return 'backing';
+  }
   function makeOverrides() {
+    voices=window.Melody.plan(song,events,fingers,pitch,piece.links);
     handPlan = computeHandPlan(
       cfg.review ? { ...revisions, ...cfg.edits } : {},
       cfg.review ? cfg.handEdits : {},
@@ -604,7 +712,27 @@
     const sustain = !rest && (carried || ended);
     const grip = !rest && cfg.showHands ? gripAt(e, q) : null;
     if (grip) for (const a of grip.extra) if (!active[a.s]) active[a.s] = a;
-    const key = JSON.stringify(active) + '/' + e.tick + '/' + rest + '/' + grip?.at;
+    const future=[];
+    if(cfg.showHands && cfg.preview) {
+      const seen=new Set();
+      let ahead=0, cursorQ=q;
+      for(let j=indexAt(events,q+.0001,n=>n.q)+1;j<events.length;j++){
+        const next=events[j];
+        while(cursorQ<next.q-.00001){
+          const bar=bars[barAt(cursorQ+.00001)], to=Math.min(next.q,bar.end);
+          if(to<=cursorQ)break;
+          ahead+=(to-cursorQ)/bar.unit;cursorQ=to;
+        }
+        if(ahead>cfg.preview+.00001 || (looping && q>=loop[0] && q<loop[1] && next.q>=loop[1]))break;
+        fingers(next).forEach((f,s)=>{
+          if(f===null || seen.has(s))return;
+          seen.add(s);
+          if(!Number.isInteger(f) || f<=0 || active[s]?.f===f || grip?.under.some(a=>a.s===s && a.f===f))return;
+          future.push({f,s,d:handPlan.digits[next.tick]?.[s],tick:next.tick});
+        });
+      }
+    }
+    const key = JSON.stringify(future) + JSON.stringify(active) + '/' + e.tick + '/' + rest + '/' + grip?.at;
     if (lastBoard === key && !force) return;
     if (view.melody) {
       const current = rest || sustain ? null : melodyLabels.get(e.tick);
@@ -622,6 +750,11 @@
       $('board').setAttribute('aria-label', '休止');
     } else fingerSummary(active, e, grip);
     guide(e, rest, sustain);
+    const info=lessonInfo(e,grip);
+    $('lesson').textContent=rest?'休止':info[0];
+    $('lesson').title='动作拆解 · '+info[2];
+    $('lesson').setAttribute('aria-label',$('lesson').title);
+    $('lesson').disabled=rest;
     const rightNow = picking.digits[e.tick],
       vel = levels(e);
     const side = cfg.showPicks ? 545 : 603;
@@ -724,10 +857,10 @@
       const y = cy(s),
         a = active[s];
       svg +=
-        '<text x="19" y="' +
+        '<text x="15.5" y="' +
         (y + 4.6) +
         '" fill="#d3dded" font-size="13" font-weight="550">' +
-        names[s] +
+        (s+1)+' '+names[s] +
         '</text><path d="M35 ' +
         y +
         'H' +
@@ -786,6 +919,13 @@
       }
     }
     if (grip) for (const a of grip.under) svg += dot(a, a.s);
+    let outside=[];
+    for(const {s,f,d} of future){
+      if(f<=base || f>base+12){outside.push((s+1)+'弦'+f+'品');continue;}
+      const digit=['','食','中','无','小','拇'][d]||'';
+      svg+='<g class="nextContact" transform="translate('+fretX(f)+' '+cy(s)+')"><title>即将按下 '+(s+1)+'弦'+f+'品 '+(hand.labels[d]||'')+'</title><rect x="-18" y="-9" width="36" height="18" rx="6" fill="#422d20" stroke="#ffc071" stroke-dasharray="4 2" stroke-width="1.5"/><text y="4.3" font-size="12" font-weight="600" fill="#ffd195">'+f+digit+'</text></g>';
+    }
+    if(outside.length)svg+='<text x="310" y="11" fill="#ffc071" font-size="11">将换把 · '+outside.join(' ')+'</text>';
     $('board').innerHTML = svg + '</svg>';
   }
   const marked = new Map();
@@ -810,6 +950,42 @@
     const chord = chords[indexAt(chords, local + 1e-6, c => c.local)];
     return chord && chord.local <= local + 1e-6 ? chord : null;
   };
+  const chordText=chord=>!merry || cfg.chordText==='real' ? chord.name : cfg.chordText==='both'?chord.shape+' · '+chord.name:chord.shape;
+  let stopAudition;
+  function chordCard(b,chord) {
+    closePop();opener=chord.el;opened='diagram';
+    const voice=window.Chords.voicing(song,b.n,chord);
+    if(!voice)return;
+    const frets=voice.frets, start=Math.max(1,Math.max(...frets)-3);
+    const first= Math.min(start,...frets.filter(n=>n>0));
+    const rows=Math.max(4,Math.max(...frets)-first+1);
+    let art='<svg class="chordMap" viewBox="0 0 240 '+(64+rows*25)+'" role="img" aria-label="六弦至一弦 '+frets.map(f=>f===null?'不弹':f+'品').join('、')+'">';
+    for(let f=0;f<=rows;f++){
+      const y=32+25*f;
+      art+='<path d="M37 '+y+'h165" stroke="currentColor" stroke-width="'+(f===0 && first===1?4:1)+'"/>';
+      if(f<rows)art+='<text x="18" y="'+(y+17)+'">'+(first+f)+'</text>';
+    }
+    frets.forEach((f,i)=>{
+      const x=37+i*33, y=32+(f-first+.5)*25;
+      art+='<path d="M'+x+' 32v'+rows*25+'" stroke="currentColor"/><text x="'+x+'" y="'+(52+rows*25)+'">'+(6-i)+'弦</text>';
+      if(!f)art+='<text x="'+x+'" y="21" font-size="17">'+(f===null?'×':'○')+'</text>';
+      else art+='<circle cx="'+x+'" cy="'+y+'" r="10" fill="#265ce5"/><text x="'+x+'" y="'+(y+4)+'" style="fill:white">'+f+'</text>';
+    });
+    box(merry?'按 '+chord.shape+' · 实音 '+chord.name:chord.name+' · 参考按法',
+      '<div class="lessonTag">构成音　'+chord.tones.map(t=>t.name).join('　')+(chord.bass?' · 低音 '+chord.bass:'')+'</div>'+art+'</svg>'+
+      small('○ 空弦　× 不弹　数字为'+(merry?'夹三品后的相对':'')+'品位。示范完整和弦，实际分解以指板为准。')+
+      '<div class="multi">'+btn('hearChord','试听和弦','primary')+btn('closeChord','回到谱面')+'</div>');
+    $('hearChord').onclick=()=>{
+      unlock();v.pause();endCount();stopAudition?.();
+      if(!cfg.master)return toast('当前总音量为零');
+      stopAudition=GuitarSynth.audition(ctx,masterBus,voice.notes);
+    };
+    $('closeChord').onclick=closePop;
+    place();
+    if(pop.getBoundingClientRect().top<opener.getBoundingClientRect().bottom && pop.getBoundingClientRect().bottom>opener.getBoundingClientRect().top){
+      pop.style.left=Math.max(10,opener.getBoundingClientRect().left-pop.offsetWidth-20)+'px';
+    }
+  }
   function chordRow(row, avail, sum) {
     const ends = [];
     let left = 0;
@@ -819,7 +995,7 @@
       const width = avail * b.w / sum;
       for (const chord of b.chords) {
         const x = lerp(b.coords,chord.local);
-        const half = Math.min(width / 2, size * 0.39 * chord.name.length + 6);
+        const half = Math.min(width / 2, size * 0.39 * chordText(chord).length + 6);
         // Keep text inside its bar and stagger close changes on narrow staves.
         const center = clip(x * width,half,width - half);
         let lane = 0;
@@ -836,7 +1012,13 @@
       const label = node('span','chordLabel',b.el);
       label.dataset.beat = chord.beat;
       label.style.cssText = 'left:' + chord.x * 100 + '%;top:' + chord.top + 'px;font-size:' + chord.size + 'px';
-      label.textContent = chord.name;
+      label.textContent = chordText(chord);
+      label.style.maxWidth='100%';
+      label.tabIndex=0;label.setAttribute('role','button');
+      label.onkeydown=ev=>{
+        if(!['Enter',' '].includes(ev.key))return;
+        ev.preventDefault();ev.stopPropagation();seekQ(b.start+chord.local);chordCard(b,chord);
+      };
       const caption = chord.name + ' · 构成音 ' + chord.tones.map(t => t.name).join('  ') +
         (chord.bass ? ' · 低音 ' + chord.bass : '') + (merry ? ' · 夹 3 品，按 ' + chord.shape + ' 指型' : '') +
         ' · 第 ' + b.n + ' 小节第 ' + chord.beat + ' 拍 · 推定和声';
@@ -1028,7 +1210,7 @@
     activeMelody = null;
     activeChord = null;
     if (!view.melody) tune = null;
-    else tune ??= window.Melody.plan(song, events, fingers, pitch, piece.links);
+    else tune ??= voices;
     for (const row of rows) {
       const r = node('div', 'line', root),
         sum = row.reduce((s, b) => s + b.w, 0);
@@ -1117,31 +1299,20 @@
     $('back').hidden = r.bottom > p.top + 34 && r.top < p.bottom - 34;
   }
   paper.onscroll = checkBack;
-  paper.addEventListener(
-    'wheel',
-    () => {
-      suspendScroll = true;
-    },
-    { passive: true },
-  );
-  paper.addEventListener(
-    'touchmove',
-    () => {
-      suspendScroll = true;
-    },
-    { passive: true },
-  );
-  $('back').onclick = () => {
-    suspendScroll = false;
-    bringIntoView(true);
-  };
+  function followState(paused) {
+    suspendScroll = !!(cfg.auto && paused);
+    act('follow',cfg.auto && !suspendScroll);
+    $('follow').classList.toggle('waiting',suspendScroll);
+    $('followLabel').textContent=suspendScroll ? '恢复跟随' : '跟随';
+    $('follow').title = suspendScroll ? '手动浏览中，点此返回当前小节并恢复跟随' : (cfg.auto?'关闭自动跟随':'开启自动跟随');
+    $('follow').setAttribute('aria-label',$('follow').title);
+  }
+  for (const ev of ['wheel','touchmove']) paper.addEventListener(ev,()=>followState(true),{passive:true});
+  $('back').onclick = () => {followState(false);bringIntoView(true);};
   $('follow').onclick = () => {
-    cfg.auto = !cfg.auto;
-    act('follow', cfg.auto);
-    if (cfg.auto) {
-      suspendScroll = false;
-      bringIntoView(true);
-    }
+    cfg.auto = suspendScroll || !cfg.auto;
+    followState(false);
+    if (cfg.auto) bringIntoView(true);
     save();
   };
   function changeScale(x) {
@@ -1166,7 +1337,7 @@
     const hit = ev.target.closest('.chordLabel');
     if (hit && !edge && el.contains(hit)) q = (+hit.dataset.beat - 1) * b.unit;
     if (edge && x > 0.99) q = b.grid.at(-1);
-    return { b, q: q + b.start, x: lerp(b.coords, q), label: ev.target.closest('.mLabel') !== null };
+    return { b, chord:hit && b.chords.find(c=>c.el===hit), q: q + b.start, x: lerp(b.coords, q), label: ev.target.closest('.mLabel') !== null };
   }
   // Loop intervals are half-open. Both grips snap to actual boundaries, so
   // revisiting the same boundary never extends the loop by an extra note.
@@ -1182,6 +1353,7 @@
   function startResize(ev) {
     const grip = ev.target.closest('.loopGrip');
     if (!grip || !looping || !loop) return false;
+    if(lessonReturn){toast('请先结束动作慢练，再调整循环');return true;}
     ev.preventDefault();
     const edge = +grip.dataset.edge;
     const host = ev.currentTarget;
@@ -1265,6 +1437,7 @@
     } else if (loop[0] !== d.oldLoop[0] || pos < loop[0] || pos >= loop[1]) {
       seekQ(loop[0]);
     }
+    renderLoop();
     if (d.resume) v.play().catch(() => toast('已暂停，按空格继续'));
   }
   function cancelResize() {
@@ -1314,6 +1487,7 @@
     const z = spot(ev, true);
     if (!z) return;
     if (!drag.select) {
+      if(lessonReturn)finishLesson();
       endCount();
       v.pause();
       hoverLine.remove();
@@ -1336,9 +1510,13 @@
     const { select, from } = drag;
     drag = null;
     if (select) {
-      seekQ(loop[0]);
+      if(cfg.ramp)rate(cfg.begin/100);
+      renderLoop();seekQ(loop[0]);
       toast('循环已选中，按空格播放');
-    } else seekQ(from.label ? from.b.start : from.q);
+    } else {
+      seekQ(from.label ? from.b.start : from.q);
+      if(from.chord)chordCard(from.b,from.chord);
+    }
   });
   document.addEventListener('pointercancel', (ev) => {
     if (drag?.host) {
@@ -1352,17 +1530,40 @@
       renderLoop();
     }
   });
+  let lessonReturn=null;
+  function finishLesson(){
+    if(!lessonReturn)return;
+    v.pause();endCount();
+    const old=lessonReturn;lessonReturn=null;
+    $('returnLesson').hidden=true;
+    loop=old.loop;looping=old.looping;renderLoop();rounds=old.rounds;rate(old.speed);remember(true);
+  }
+  $('returnLesson').onclick=finishLesson;
+  let rounds=0, lastSpan='';
+  function showRound() {
+    $('round').hidden=!looping;
+    $('round').textContent=(cfg.lock?'锁定 · ':'')+'第 '+(rounds+1)+' 轮'+(cfg.ramp ? (cfg.speed*100>=cfg.goal?' · 达标':' · ↗'+cfg.goal+'%'):'');
+  }
   function renderLoop() {
+    const span=looping&&loop ? loop.join(',') : '';
+    if(span!==lastSpan && !drag){rounds=0; lastSpan=span;}
+    showRound();
     lines.querySelectorAll('.loopband').forEach((e) => e.remove());
     act('loop', looping);
+    remember(true);
+    $('loopLabel').classList.toggle('long',looping);
     $('loopLabel').textContent = '循环';
+    $('loop').title = '循环当前小节或所选片段  L';
     const cy = $('cycle');
     cy.style.display = 'none';
-    if (!looping || !loop) return;
+    if (!looping || !loop) { $('loop').setAttribute('aria-label',$('loop').title);return; }
     const [a, b] = loop,
       first = barAt(a) + 1,
       last = barAt(b - 0.0001) + 1;
-    $('loopLabel').textContent = first === last ? '循环 ' + first : '循环 ' + first + '–' + last;
+    $('loopLabel').textContent = rangeText(a,b);
+
+    $('loop').title=(cfg.lock?'锁定循环 · ':'循环 · ')+fmtQ(a)+' 至 '+fmtQ(grid[indexAt(grid,b-0.00001,x=>x)])+'（含）';
+    $('loop').setAttribute('aria-label',$('loop').title);
     for (let n = first; n <= last; n++) {
       const bar = bars[n - 1],
         s = bar.start,
@@ -1380,7 +1581,7 @@
   }
   // The video clock drives notation, the synthesizer and the click, including tempo changes.
   let ctx,
-    clickBus,
+    masterBus, clickBus,
     midiBus,
     synth,
     scheduled = null,
@@ -1389,15 +1590,34 @@
     rolling = false,
     clicks = new Set(),
     lastSeek = -1,
-    requested = null;
+    requested = null, pendingSeek = null, retrySeek=0, recovering=false;
+  // WebKit can drop seeked when several identical video seeks overlap.
+  // Draw the latest score position immediately, then decode only the last target.
+  function requestFrame(t){
+    requested=t;
+    if(v.readyState<1)return;
+    if(v.seeking){pendingSeek=t;return;}
+    pendingSeek=null;
+    if(Math.abs(t-v.currentTime)<.0001){requested=null;return;}
+    v.currentTime=t;
+    clearTimeout(retrySeek);
+    // A pause in the same event as a seek can stall AVFoundation.
+    // Reload a stalled local decoder once. Metadata restores the latest target.
+    if(!recovering)retrySeek=setTimeout(()=>{
+      if(!v.seeking || requested===null || !v.paused || countIn || recovering)return;
+      recovering=true; pendingSeek=null;v.load();
+    },850);
+  }
   function unlock() {
     if (!ctx) {
       ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+      masterBus = ctx.createGain(); masterBus.gain.value=cfg.master/100; masterBus.connect(ctx.destination);
       clickBus = ctx.createGain();
-      clickBus.connect(ctx.destination);
+      clickBus.connect(masterBus);
       midiBus = ctx.createGain();
-      midiBus.connect(ctx.destination);
+      midiBus.connect(masterBus);
       synth = new GuitarSynth(ctx, midiBus);
+      synth.part=voiceFor;synth.levels=cfg;
       synth.strength = gainFor;
       synth.currentFrets = (t) => (byTick.has(t) ? fingers(byTick.get(t)) : null);
       synth.articulations = (t) => picking.digits[t];
@@ -1476,34 +1696,37 @@
     v.playbackRate = n;
     v.preservesPitch = true;
     if ('webkitPreservesPitch' in v) v.webkitPreservesPitch = true;
-    $('speed').textContent = rateText(n);
+    $('speed').textContent = rateText(n);showRound();
     silence();
     lastBeat = -1;
     draw(rawTime);
     save();
   }
   function mix() {
-    v.volume = cfg.video / 100;
-    $('mute').innerHTML = icon(!cfg.video ? 'VolumeX' : cfg.video <= 40 ? 'Volume1' : 'Volume2');
-    $('mute').title = cfg.video ? '视频静音' : '恢复视频原声';
-    $('volume').value = cfg.video;
+    v.volume = cfg.video * cfg.master / 10000;
+    $('mute').innerHTML = icon(!cfg.master ? 'VolumeX' : cfg.master <= 40 ? 'Volume1' : 'Volume2');
+    $('mute').title = cfg.master ? '全部静音' : '恢复总音量';
+    $('mute').setAttribute('aria-label',$('mute').title);
+    $('volume').value = cfg.master;
     rangePaint($('volume'));
     act('mix', cfg.midi > 0);
     if (ctx) {
+      for(const [part,bus] of Object.entries(synth?.group?.parts || {}))bus.gain.setTargetAtTime(cfg[part]/100,ctx.currentTime,.012);
+      masterBus.gain.setTargetAtTime(cfg.master/100,ctx.currentTime,0.006);
       midiBus.gain.setTargetAtTime(cfg.midi / 100, ctx.currentTime, 0.012);
       clickBus.gain.setTargetAtTime(cfg.click / 100, ctx.currentTime, 0.012);
     }
   }
   $('volume').oninput = (e) => {
-    cfg.video = +e.target.value;
+    cfg.master = +e.target.value;
     mix();
     save();
   };
   $('mute').onclick = () => {
-    if (cfg.video) {
-      lastVol = cfg.video;
-      cfg.video = 0;
-    } else cfg.video = lastVol;
+    if (cfg.master) {
+      lastVol = cfg.master;
+      cfg.master = 0;
+    } else cfg.master = lastVol;
     mix();
     save();
   };
@@ -1533,6 +1756,37 @@
     if (event.detail.changed) paintWave(rawTime / duration, true);
   });
   nightMode.onclick = () => chooseAppearance(dark() ? 'light' : 'dark');
+  const chapters=merry?[[1,'前奏'],[25,'快板'],[31,'自然泛音'],[125,'7/8 拍'],[138,'重奏'],[222,'尾奏']]:
+    hotel?[[1,'前奏'],[17,'主歌'],[33,'副歌'],[65,'人工泛音'],[81,'独奏'],[97,'自然泛音'],[105,'分解和弦'],[113,'重奏'],[120,'尾奏']]:
+    [[1,'前奏'],[17,'主题'],[65,'变奏'],[106,'双音击弦'],[137,'和弦变奏'],[169,'轮指'],[185,'尾奏']];
+  function drawChapters(){
+    const el=$('chapters');el.replaceChildren();
+    const w=el.clientWidth;
+    if(!w)return;
+    const items=chapters.map(([bar,description])=>{
+      const b=bars[bar-1], button=node('button','',el);
+      button.textContent=description;button.dataset.bar=bar;
+      button.title=description+' · 第 '+bar+' 小节';button.setAttribute('aria-label',button.title);
+      button.onpointerdown=ev=>ev.stopPropagation();
+      button.onclick=ev=>{ev.stopPropagation();seekQ(b.start);};
+      return {button,x:time(b.start)/duration*w};
+    });
+    let bound=w;
+    for(const item of items.reverse()){
+      item.x=Math.min(item.x,bound-item.button.offsetWidth);
+      bound=item.x-3;
+    }
+    let left=0;
+    for(const {button,x} of items.reverse()){
+      const at=Math.max(left,x);
+      button.style.left=at+'px';left=at+button.offsetWidth+3;
+    }
+    highlightSection();
+  }
+  function highlightSection(){
+    const all=[...$('chapters').children], active=all.filter(el=>+el.dataset.bar<=(currentBar?.n||1)).at(-1);
+    for(const el of all)el.classList.toggle('on',el===active);
+  }
   let waveCache = null;
   function paintWave(p, reset = false) {
     const c = $('wave'),
@@ -1561,7 +1815,7 @@
           Math.round(height),
         );
       }
-      waveCache = base;
+      waveCache = base;drawChapters();
     }
     const brush = c.getContext('2d');
     brush.clearRect(0, 0, w, h);
@@ -1575,6 +1829,8 @@
   }
   function draw(t, force = false) {
     rawTime = t;
+    camera.render(force);
+    if (!v.paused) remember();
     const renderTime = t >= leadStart - 0.025 && t < leadStart ? leadStart : t;
     pos = quarter(renderTime + 0.00055);
     const b = bars[barAt(pos)],
@@ -1585,7 +1841,7 @@
     if (changed) {
       currentBar?.el.classList.remove('active');
       currentBar?.el.querySelectorAll('.beatMarks span.hit').forEach((n) => n.classList.remove('hit'));
-      currentBar = b;
+      currentBar = b;highlightSection();
       if (view.melody && view.numbered) updateMelodyControl();
       if ($('beats').childElementCount !== b.num) $('beats').innerHTML = '<b></b>'.repeat(b.num);
       b.el.classList.add('active');
@@ -1636,21 +1892,27 @@
     $('screen').classList.add('played');
   }
   function seek(t, opts = {}) {
+    playedFrom=null;
     t = clip(t, 0, duration - 0.001);
     endCount();
     silence();
     reveal();
     leadStart = opts.lead ?? -1;
+    if(lessonReturn && !opts.keep && (t<time(loop[0])-.002 || t>=time(loop[1])-.001)) finishLesson();
     if (looping && !opts.keep && (t < time(loop[0]) - 0.002 || t >= time(loop[1]) - 0.001)) {
-      looping = false;
-      renderLoop();
+      if (cfg.lock) {
+        v.pause();
+        if (!scrubbing) toast('正在查看区间外 · 播放时回到锁定起点');
+      } else {
+        looping = false;
+        renderLoop();
+      }
     }
-    requested = t;
-    lastSeek = t;
-    if (v.readyState >= 1) v.currentTime = t;
+    lastSeek=t;requestFrame(t);
     draw(t, true);
+    remember(true);
     if (opts.show !== false) {
-      suspendScroll = false;
+      followState(false);
       bringIntoView(false);
     }
   }
@@ -1664,6 +1926,7 @@
   }
   function toggleLoop() {
     endCount();
+    if(lessonReturn){finishLesson();return;}
     if (looping) {
       looping = false;
       renderLoop();
@@ -1672,18 +1935,19 @@
     }
     const q = currentBar.start;
     if (!loop || pos < loop[0] || pos >= loop[1]) loop = [q, currentBar.end];
+    if(cfg.ramp) rate(cfg.begin/100);
     looping = true;
     renderLoop();
     seekQ(loop[0]);
   }
-  function startPlayer() {
+  function startPlayer(repeat=false) {
     if (countIn || !v.paused) {
       endCount();
       v.pause();
       return;
     }
     unlock();
-    suspendScroll = false;
+    followState(false);
     if (looping && (pos < loop[0] || pos >= loop[1] || fresh)) seekQ(loop[0]);
     else if (fresh || v.ended || rawTime >= duration - 0.04) seekQ(0);
     reveal();
@@ -1696,15 +1960,15 @@
         Math.abs(time(grid[indexAt(grid, quarter(lastSeek + 0.001), (x) => x)]) - lastSeek) < 0.0018
       ) {
         leadStart = lastSeek;
-        requested = v.currentTime = Math.max(0, lastSeek - 0.016);
+        requestFrame(Math.max(0, lastSeek - 0.016));
       }
       lastSeek = -1;
       v.play().catch((e) => {
         if (e.name !== 'AbortError') toast('播放失败，请检查本地视频');
       });
     };
-    if (cfg.count) {
-      const pulses = merry ? cfg.count * currentBar.num : cfg.count;
+    const pulses = lessonReturn ? 0 : repeat===true ? (cfg.countRepeat ? (cfg.count ? (merry ? cfg.count*currentBar.num : cfg.count) : currentBar.num) : 0) : (merry ? cfg.count*currentBar.num : cfg.count);
+    if (pulses) {
       countIn = true;
       $('play').innerHTML = icon('Pause');
       $('movieMsg').hidden = false;
@@ -1724,13 +1988,38 @@
       tick();
     } else run();
   }
+  function nextRound(ended=false) {
+    if(lessonReturn && !lessonReturn.repeat){finishLesson();return;}
+    rounds++;stats.laps++;
+    if(!lessonReturn && cfg.ramp && rounds%cfg.every===0 && cfg.speed*100<cfg.goal)
+      rate(Math.min(cfg.goal,Math.round(cfg.speed*100)+cfg.increment)/100);
+    showRound();
+    if((!lessonReturn && (cfg.rest>0 || cfg.countRepeat)) || ended) {
+      v.pause(); seekQ(loop[0]);
+      if(!cfg.rest) {startPlayer(true);return;}
+      let left=cfg.rest;
+      countIn=true;
+      $('play').innerHTML=icon('Pause');
+      $('movieMsg').hidden=false;
+      const wait=()=>{
+        if(!countIn)return;
+        if(left<=0){ countIn=false; startPlayer(true);return; }
+        $('movieMsg').textContent='休息 '+left+' 秒 · 第 '+(rounds+1)+' 轮';
+        left--;delayed=setTimeout(wait,1000);
+      };
+      wait();
+    } else {
+      seek(time(loop[0])-.015,{keep:true,lead:time(loop[0])});
+      lastSeek=-1;
+    }
+  }
   function update() {
     if (v.paused) return;
-    if (!v.seeking) {
+    if (!v.seeking && pendingSeek===null) {
       const t = v.currentTime;
+      countPractice(t);
       if (looping && t >= time(loop[1]) - 0.008 * cfg.speed) {
-        seek(time(loop[0]) - 0.015, { keep: true, lead: time(loop[0]) });
-        lastSeek = -1;
+        nextRound();
       } else {
         draw(t);
         schedule();
@@ -1742,8 +2031,9 @@
     if (!v.paused) frameID = requestAnimationFrame(raf);
   }
   v.onloadedmetadata = () => {
-    duration = v.duration || filmLength;
-    if (requested !== null) v.currentTime = requested;
+    duration = v.duration || filmLength;drawChapters();
+    if (requested !== null) requestFrame(requested);
+    if (recovering) {v.playbackRate=cfg.speed;if(!v.seeking)recovering=false;}
     draw(rawTime, true);
     renderLoop();
   };
@@ -1770,25 +2060,30 @@
     silence();
   };
   v.onseeked = () => {
-    requested = null;
+    clearTimeout(retrySeek);
+    if(pendingSeek!==null){
+      const target=pendingSeek;
+      pendingSeek=null;
+      if(Math.abs(v.currentTime-target)>.0009){requestFrame(target);return;}
+    }
+    recovering=false;requested = null;
     if (!v.paused && v.readyState >= 3) rolling = true;
     draw(v.currentTime, true);
     schedule();
   };
   v.onpause = () => {
+    playedFrom=null;
     if (!v.paused) return;
     rolling = false;
     clearInterval(timer);
     cancelAnimationFrame(frameID);
-    $('play').innerHTML = icon('Play');
-    silence();
-    if (!v.seeking) draw(v.currentTime, true);
+    $('play').innerHTML = icon(countIn?'Pause':'Play');
+    if (!countIn) silence();
+    if (!v.seeking && pendingSeek===null && !recovering) draw(v.currentTime, true);
+    remember(true);
   };
   v.onended = () => {
-    if (looping) {
-      seekQ(loop[0]);
-      v.play().catch(() => {});
-    }
+    if (looping && !countIn && v.ended) nextRound(true);
   };
   v.onerror = () => {
     $('movieMsg').textContent = '无法读取内置视频';
@@ -1801,7 +2096,7 @@
   $('metro').onclick = () => {
     unlock();
     metro = !metro;
-    act('metro', metro);
+    act('metro', metro); remember(true);
     silence();
   };
   function skipSeconds(amount) {
@@ -1810,22 +2105,43 @@
   }
   $('rewind10').onclick = $('bigPrev').onclick = () => skipSeconds(-10);
   $('forward10').onclick = $('bigNext').onclick = () => skipSeconds(10);
-  function videoMode(compact) {
+  function videoMode(compact, choice=compact?'read':cfg.lastVideo||'play') {
+    const changed=choice!==cfg.mode;
+    if(changed) {
+      storeLayout();
+      if(cfg.mode!=='read')cfg.lastVideo=cfg.mode;
+      cfg.mode=choice;
+      const saved=cfg.layouts[choice] || {zoom:100,panels:choice==='watch'?56:43};
+      cfg.zoom=saved.zoom;cfg.panels=saved.panels;ratio(cfg.panels);
+    }
     view.compact = compact;
+    displayMode();save();
     $('screen').classList.remove('big');
     document.body.classList.toggle('compactVideo', compact);
     $('screen').inert = compact;
     $('screen').setAttribute('aria-hidden', String(compact));
     saveView();
-    if (!compact) setTransform();
+    if (!compact) {setTransform();camera.render(true);}
+    if(changed)layout();
     requestAnimationFrame(() => bringIntoView(false));
   }
   $('hideVideo').onclick = () => videoMode(true);
   $('showVideo').onclick = () => videoMode(false);
   function magnify() {
+    zoomAt(zoom<1.5 ? 1.5 : zoom<2 ? 2 : zoom<3 ? 3 : 1);
+  }
+  $('screen').addEventListener('wheel',e=>{
+    if(view.compact || !e.deltaY) return;
+    e.preventDefault();
+    const r=$('screen').getBoundingClientRect();
+    zoomAt(clip(Math.round(zoom*Math.exp(-e.deltaY*(e.ctrlKey?0.014:0.003))*100)/100,1,5),
+      e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2);
+  },{passive:false});
+  function zoomAt(value,x=0,y=0) {
+    if(cfg.camera!=='full' && value>1)changeCamera('full');
     if (fresh) seekQ(0);
-    zoom = zoom === 1 ? 1.5 : zoom === 1.5 ? 2 : zoom === 2 ? 3 : 1;
-    panX = panY = 0;
+    panX=x-(x-panX)*value/zoom; panY=y-(y-panY)*value/zoom;
+    zoom=value;
     setTransform();
     $('magnify').innerHTML =
       icon(zoom === 1 ? 'ZoomIn' : 'ZoomOut') + '<span>' + (zoom === 1 ? '放大' : zoom + '×') + '</span>';
@@ -1846,7 +2162,7 @@
   $('magnify').onclick = $('bigZoom').onclick = magnify;
   function big() {
     if (view.compact) videoMode(false);
-    $('screen').classList.toggle('big');
+    $('screen').classList.toggle('big');camera.render(true);
     setTransform();
   }
   $('expand').onclick = $('leave').onclick = big;
@@ -1923,6 +2239,7 @@
   let opened = '',
     opener = null;
   function closePop() {
+    stopAudition?.();stopAudition=null;
     if (opened === 'notation') $('melodyOptions').setAttribute('aria-expanded', 'false');
     if (opened === 'appearance') $('appearance').setAttribute('aria-expanded', 'false');
     pop.hidden = true;
@@ -1941,7 +2258,7 @@
   }
   function box(title, body, asDialog = false) {
     const el = asDialog ? modal : pop;
-    $('toast').hidden = true;
+    if (Date.now()-failedAt>=1000) $('toast').hidden = true;
     el.innerHTML =
       '<div class="pophead"><h3>' +
       title +
@@ -1999,7 +2316,73 @@
       save();
     };
   }
+  function lessonInfo(e, grip) {
+    const row=picking.digits[e.tick]||[];
+    const custom=cfg.review && [cfg.edits,cfg.handEdits,cfg.pickEdits,cfg.levelEdits].some(m=>m[e.tick]);
+    const source=custom?'含个人修改':grip?.note && !/推定|推测|可能|猜|估计/.test(grip.note)?'有手型标注 · 拨指推定':'按谱面和前后动作推定';
+    let key=e.tech;
+    if(row.includes('x'))key=row.some(c=>['i','m','a','d','u'].includes(c))?'dual':'slap';
+    else if(row.includes('c') || fingers(e).includes('X'))key='mute';
+    else if(canon && e.b.n>=169 && e.b.n<=184)key='tremolo';
+    else if(!key)key=row.includes('h')?'H':row.includes('l')?'P':row.includes('s')?'sl.':grip?.barre?'barre':'plain';
+    const tips={
+      dual:['拍拨同奏','拇指侧面轻落在低音弦，同时让食指或中指向外弹过目标高音弦。先分开练，合起来只听到一次起音。高音拨指是建议，可用慢放对照。'],
+      slap:['拇拍','拇指放松，用侧面短促碰低音弦，让弦撞品后停住。先练出清楚的拍点，再加上旋律。'],
+      mute:['闷音','左手放松压力，保留轻触。右手按标注扫过或点触，让声音短而干净。'],
+      AH:['人工泛音','左手照常按品，右手食指轻触高十二品的品丝上方，同时用无名指或中指拨同一根弦，触弦指马上离开。'],
+      NH:['自然泛音','在标注品丝正上方轻触，不压到指板。拨响后立刻抬起触弦指，让泛音延长。'],
+      H:['击弦','先拨低音，另一指垂直落到同弦更高品，让第二音靠左手发声。'],
+      P:['勾弦','预先按好较低品，高品手指轻向掌心带弦再离开，下一个音不重拨。'],
+      'sl.':['滑音','保持弦上的压力沿琴颈移动，到目标品时停稳，听中间有没有断音。'],
+      B:['推弦','让相邻手指一起支撑，用手腕带动推弦，先听目标音再对准音高。'],
+      tremolo:['轮指','拇指管低声部，其余手指按绿色提示交替弹旋律。先把连续音的音量和间距练匀。'],
+      barre:['横按','让食指侧缘靠近品丝，先逐弦试音。其余手指落下时，食指保留在原位。'],
+      plain:['拆解','先看左手的浅色保留位，再按绿色提示拨响当前弦。换把时观察哪根手指可以留在原位。']
+    };
+    return [...(tips[key]||tips.plain),source];
+  }
   const menus = {
+    layoutMode(){
+      box('练习布局','<div class="multi">'+Object.entries(modes).map(([id,label])=>btn('mode-'+id,label,id===cfg.mode?'on':'')).join('')+'</div>'+
+        small('三种布局各自记住分栏和谱面大小。观摩放大演奏，跟练兼顾指板，读谱收起视频。')+
+        '<label class="checkLine"><input type="checkbox" id="hideBoard">读谱时也收起指板</label>'+
+        '<div class="cell"><label for="leadNotes">左手预看</label><select id="leadNotes"><option value="0">关</option><option value="0.5">提前半拍</option><option value="1">提前 1 拍</option><option value="2">提前 2 拍</option></select></div>'+
+        small('亮蓝是当前音，浅蓝是保留手型，橙色虚线是下一处按弦。')+
+        (merry?'<p class="intro">夹 3 品 · 和弦标记</p><div class="multi">'+btn('shape','指型')+btn('real','实音')+btn('both','同显')+'</div>'+small('例如按 Am，听到 Cm。选择后显示和弦。'):''));
+      for(const id of Object.keys(modes))$('mode-'+id).onclick=()=>{videoMode(id==='read',id);menus.layoutMode();};
+      $('hideBoard').checked=cfg.hideBoard;
+      $('hideBoard').onchange=e=>{cfg.hideBoard=e.target.checked;displayMode();save();};
+      $('leadNotes').value=String(cfg.preview);
+      $('leadNotes').onchange=e=>{cfg.preview=+e.target.value;if(cfg.preview)cfg.showHands=true;handMode();save();drawBoard(pos,true);};
+      if(merry)for(const option of ['shape','real','both']){
+        act(option,cfg.chordText===option);
+        $(option).onclick=()=>{cfg.chordText=option;view.chords=true;save();saveView();updateChordControl();layout();menus.layoutMode();};
+      }
+    },
+    lesson() {
+      endCount();v.pause();
+      const e=here(pos), grip=gripAt(e,pos), [label,tip,source]=lessonInfo(e,grip);
+      const picks=(picking.digits[e.tick]||[]).map((c,i)=>c?(i+1)+'弦 '+right.labels[c]:'').filter(Boolean).join(' · ');
+      box(label+' · '+fmtQ(e.q),'<span class="lessonTag">'+source+'</span><div class="tipBody">'+tip+'</div>'+
+        small((grip?.note||'')+(picks?'　'+picks:''))+
+        '<div class="multi">'+btn('slowLesson','慢放一次')+btn('loopLesson','循环动作','primary')+'</div>'+
+        '<div class="cell"><label for="preview">预看左手</label><select id="preview"><option value="0">关</option><option value=".5">提前半拍</option><option value="1">提前 1 拍</option><option value="2">提前 2 拍</option></select></div>'+
+        small('橙色虚线是即将按的位置，不会提前发声。亮蓝为当前音，浅蓝为保留手型。'));
+      $('preview').value=cfg.preview===.5?'.5':String(cfg.preview);
+      $('preview').onchange=e=>{cfg.preview=+e.target.value;if(cfg.preview)cfg.showHands=true;handMode();save();drawBoard(pos,true);};
+      const playLesson=repeat=>{
+        closePop();
+        const start=grid[indexAt(grid,Math.max(0,e.q-.5*e.b.unit),x=>x)];
+        const end=grid[Math.min(grid.length-1,indexAt(grid,e.q+e.b.unit-.00001,x=>x)+1)];
+        if(view.compact)videoMode(false);
+        lessonReturn={loop,looping,speed:cfg.speed,rounds,from:start,to:end,repeat};
+        loop=[start,end];looping=true;rounds=0;
+        renderLoop();rate(.5);seekQ(start);startPlayer();
+        $('returnLesson').hidden=false;
+      };
+      $('slowLesson').onclick=()=>playLesson(false);
+      $('loopLesson').onclick=()=>playLesson(true);
+    },
     notation() {
       $('melodyOptions').setAttribute('aria-expanded','true');
       const ref = window.Melody.reference(song,currentBar.n);
@@ -2076,10 +2459,17 @@
           '</div>' +
           volumeSlider('volV', '视频', cfg.video) +
           volumeSlider('volM', 'MIDI', cfg.midi) +
-          small('MIDI 用合成吉他试听当前谱面，跟随视频的实际速度。'),
+          '<p class="intro">合成吉他 · 分声部</p>'+
+          volumeSlider('treble','旋律',cfg.treble)+volumeSlider('bass','低音',cfg.bass)+volumeSlider('backing','伴奏',cfg.backing)+
+          '<div class="multi">'+btn('melodyOnly','只听旋律')+btn('minusMelody','去旋律')+btn('allVoices','全部声部')+'</div>'+
+          small('按当前谱面推定，拍弦归入伴奏。分声部只影响 MIDI，原声保持完整。'),
       );
       bindVolume('volV', 'video');
       bindVolume('volM', 'midi');
+      for(const name of ['treble','backing','bass'])bindVolume(name,name);
+      for(const [id,treble,other] of [['melodyOnly',100,0],['minusMelody',0,100],['allVoices',100,100]]) {
+        $(id).onclick=()=>{Object.assign(cfg,{treble,bass:other,backing:other});set(0,cfg.midi||85);};
+      }
       const set = (video, midi) => {
         unlock();
         silence();
@@ -2105,7 +2495,7 @@
             ? '<option value="1">1 小节</option><option value="2">2 小节</option>'
             : '<option value="4">4 拍</option><option value="8">8 拍</option>') +
           ' </select></div>' +
-          small('节拍器跟随现场演奏的快慢。预备拍仅在手动开始播放时响起。'),
+          small('节拍器跟随现场演奏的快慢。如需每轮都数拍，在循环训练中勾选每轮预备拍。'),
       );
       bindVolume('clickVol', 'click');
       $('count').value = cfg.count;
@@ -2179,28 +2569,9 @@
             .join('') +
           '</div>',
       );
-      if (merry || hotel) {
+      {
         const quick = node('div', 'quickSpots', pop);
-        for (const [n, title] of merry
-          ? [
-              [1, '前奏'],
-              [25, '快板'],
-              [31, '自然泛音'],
-              [125, '7/8 拍'],
-              [138, '重奏'],
-              [222, '尾奏'],
-            ]
-          : [
-              [1, '前奏'],
-              [17, '主歌'],
-              [33, '副歌'],
-              [65, '人工泛音'],
-              [81, '独奏'],
-              [97, '自然泛音'],
-              [105, '分解和弦'],
-              [113, '重奏'],
-              [120, '尾奏'],
-            ]) {
+        for(const [n,title] of chapters){
           const shortcut = node('button', '', quick);
           shortcut.textContent = title;
           shortcut.title = '第 ' + n + ' 小节';
@@ -2242,13 +2613,25 @@
         '循环区间',
         pick('a', '起点', a, false) +
           pick('b', '终点', b, true) +
-          small('终点包含所选音符。可直接拖动谱面或底部波形上的蓝色手柄调整两端。') +
+          small('含终点音。小节·拍位。拖动谱面或波形手柄可调整区间。') +
+          '<label class="checkLine"><input type="checkbox" id="lockLoop">锁定区间，查看别处后播放自动返回</label>' +
+          '<details id="training"><summary>循环训练 · '+(cfg.ramp?'渐进提速':'提速与间歇')+'</summary>'+
+          '<label class="checkLine"><input type="checkbox" id="ramp">自动提速</label><div class="stepGrid">'+
+          [['begin','起速 %',25,200],['goal','目标 %',25,200],['increment','每次加 %',1,50],['every','每几轮加速',1,50],['rest','轮间休息（秒）',0,60]].map(([k,l,min,max])=>
+            '<label>'+l+'<input type="number" id="'+k+'" min="'+min+'" max="'+max+'" required value="'+cfg[k]+'"></label>').join('')+
+          '<label class="checkLine"><input type="checkbox" id="countRepeat">每轮预备拍</label></div>'+
+          small('点开始循环应用参数。每轮预备沿用节拍器设置，未设时数一小节。')+'</details>' +
           '<div class="acts">' +
           btn('clearLoop', '清除') +
           btn('oneBar', '当前小节') +
           btn('applyLoop', '开始循环', 'primary') +
           '</div>',
       );
+      $('training').ontoggle=place;
+      $('ramp').checked=cfg.ramp;
+      $('countRepeat').checked=cfg.countRepeat;
+      $('lockLoop').checked=cfg.lock;
+      $('lockLoop').onchange=e=>{cfg.lock=e.target.checked;save();renderLoop();};
       function fill(id, q, end) {
         const n = clip(Number($(id + 'No').value) || 1, 1, bars.length),
           m = bars[Math.floor(n) - 1],
@@ -2268,6 +2651,14 @@
       }
       function go(a, b) {
         if (!(a < b)) return toast('终点应在起点之后');
+        const options={ramp:$('ramp').checked,countRepeat:$('countRepeat').checked};
+        for (const k of ['begin','goal','increment','every','rest']){
+          if(!$(k).checkValidity()) { $('training').open=true;$(k).reportValidity();return; }
+          options[k]=+$(k).value;
+        }
+        if(options.ramp && options.goal<options.begin)return toast('目标速度不能低于起速');
+        Object.assign(cfg,options);rounds=0;
+        if(cfg.ramp)rate(cfg.begin/100);else save();
         loop = [a, b];
         looping = true;
         renderLoop();
@@ -2282,7 +2673,7 @@
         go(+$('aBeat').value, +$('bBeat').value);
       };
       $('clearLoop').onclick = () => {
-        loop = null;
+        endCount();silence();loop = null;
         looping = false;
         renderLoop();
         closePop();
@@ -2296,20 +2687,24 @@
           btn('addPin', '保存', 'primary') +
           '</div>' +
           small('保存' + (looping ? '当前循环' : '当前小节') + '和速度。也可以在谱面上拖选音符后再保存。') +
-          '<div class="list" id="pins"></div>',
+          '<div id="practiceStats">'+statsText()+'</div><div class="list" id="pins"></div><div class="historyRow"><span>本次操作</span>'+btn('undoPractice','撤销 ⌘Z')+btn('redoPractice','重做 ⇧⌘Z')+'</div>',
       );
+      $('undoPractice').disabled=!undoStack.length;
+      $('redoPractice').disabled=!redoStack.length;
+      $('undoPractice').onclick=()=>{historyChange(false);openMenu($('saved'));};
+      $('redoPractice').onclick=()=>{historyChange(true);openMenu($('saved'));};
       const title = (a, b) =>
         '第 ' +
         (barAt(a) + 1) +
         (barAt(a) === barAt(b - 0.0001) ? '' : '–' + (barAt(b - 0.0001) + 1)) +
         ' 小节';
-      if (!cfg.pins.length) $('pins').innerHTML = '';
+      if (!cfg.pins.length) $('pins').innerHTML = small('还没有片段。拖选几拍后，可以在这里命名并保存。');
       cfg.pins.forEach((p, i) => {
         const li = node('div', '', $('pins')),
           jump = node('button', 'item', li);
         node('span', '', jump).textContent = p.name;
         node('span', 'sub', jump).textContent =
-          title(p.a, p.b) + '　' + clock(time(p.a)) + '　' + rateText(p.speed);
+          rangeText(p.a,p.b)+' · '+rateText(p.speed);
         jump.onclick = () => {
           loop = [p.a, p.b];
           looping = true;
@@ -2317,6 +2712,42 @@
           renderLoop();
           seekQ(p.a);
           closePop();
+        };
+        const manage=node('button','manage',li);
+        manage.textContent='编辑';manage.title='重命名、调整区间或排序';
+        manage.onclick=()=>{
+          box('编辑片段','<div class="multi"><input type="text" id="newTitle" maxlength="36" aria-label="片段名称"></div>'+
+            '<div id="pinBounds"><select id="pinA" aria-label="起点"></select><span>至</span><select id="pinB" aria-label="终点（含）"></select></div>'+
+            small('小节·拍位，包含所选的最后一个音。')+
+            '<div class="multi">'+btn('useRange',looping?'采用当前循环':'采用当前小节')+btn('useSpeed','采用当前速度')+'</div>'+
+            '<div class="multi">'+btn('moveUp','上移')+btn('moveDown','下移')+btn('pinSave','保存','primary')+'</div>');
+          $('newTitle').value=p.name;
+          let speed=p.speed;
+          const fill=(from,to)=>{
+            for(const [id,q] of [['pinA',from],['pinB',to-.00001]]){
+              const select=$(id);select.replaceChildren();
+              const idx=indexAt(grid,q,x=>x);
+              const items=document.createDocumentFragment();
+              for(let k=0;k<grid.length-1;k++){
+                const option=node('option','',items),m=bars[barAt(grid[k])];
+                option.textContent=m.n+'·'+Number((1+(grid[k]-m.start)/m.unit).toFixed(2));
+                option.value=grid[id==='pinA'?k:k+1];option.selected=k===idx;
+              }
+              select.append(items);
+            }
+          };
+          fill(p.a,p.b);
+          $('useRange').onclick=()=>fill(a,b);
+          $('useSpeed').onclick=()=>{speed=cfg.speed;$('useSpeed').textContent=rateText(speed);};
+          $('moveUp').disabled=i===0;$('moveDown').disabled=i===cfg.pins.length-1;
+          const update=step=>{
+            const start=+$('pinA').value, end=+$('pinB').value;
+            if(end<=start)return toast('终点应在起点之后');
+            Object.assign(p,{a:start,b:end,speed,name:$('newTitle').value.trim()||title(start,end)});
+            cfg.pins.splice(i,1);cfg.pins.splice(i+step,0,p);save();menus.saved();
+          };
+          $('moveUp').onclick=()=>update(-1);$('moveDown').onclick=()=>update(1);$('pinSave').onclick=()=>update(0);
+          place();$('newTitle').focus();$('newTitle').select();
         };
         const del = node('button', 'remove', li);
         del.title = '移除收藏';
@@ -2373,7 +2804,7 @@
       }
       const move = (n) => {
         cfg.offset = clip(n, -1500, 1500) / 1000;
-        rebuildTime();
+        rebuildTime();drawChapters();
         seek(time(q), { keep: true });
         save();
         renderLoop();
@@ -2408,15 +2839,18 @@
         toast('已保存此拍的同步位置');
       };
       $('resetSync').onclick = () => {
+        lastOffsetTime = 0;
         cfg.anchors = [];
         move(0);
-        toast('已恢复自动同步');
+        lastOffsetTime = 0;
+        toast('已恢复自动同步 · ⌘Z 可撤销');
       };
       refresh();
     },
     help() {
       const keys = [
         ['播放 / 暂停', '空格'],
+        ['撤销 / 重做修改', '⌘Z / ⇧⌘Z'],
         ['前后移动一拍', '←　→'],
         ['上一小节 / 下一小节', 'Shift + ←　→'],
         ['上一帧 / 下一帧', ',　.'],
@@ -2547,7 +2981,7 @@
             '0 为空弦，X 为闷音，横线表示不弹。指法与分弦力度为建议值。改力度影响合成吉他，原视频音量由混音调节。',
           ) +
           '<div class="acts">' +
-          btn('restoreFret', '基础指法') +
+          btn('restoreFret', '还原此音') +
           btn('previewFret', icon('Volume2') + '试听') +
           '<div class="flex"></div>' +
           btn('saveFret', '应用', 'primary') +
@@ -2660,10 +3094,11 @@
       previewHands();
       $('autoFingers').onclick = resetHands;
       $('restoreFret').onclick = () => {
-        set(e.f);
+        const original = revisions[e.tick] || e.f;
+        set(original);
         names.forEach((_, s) => ($('pick' + s).value = ''));
         resetHands();
-        setForce(levels(e, e.f, null));
+        setForce(levels(e, original, null));
       };
       $('previewFret').onclick = () => {
         unlock();
@@ -2676,6 +3111,7 @@
           const f = notes[i];
           if (f !== null) row.push(f === 'X' ? 0 : pitch(e, i, f), 1100);
         }
+        const oldPart=synth.part;synth.part=null;
         const oldStrength = synth.strength,
           values = readForce();
         synth.strength = (t, n, r, k) => strengthFor(e, notes, values, n, r, k);
@@ -2685,7 +3121,7 @@
         midiBus.gain.value = 0.75;
         synth.schedule(e.q, e.q + 0.001, (q) => ctx.currentTime + 0.02 + (q - e.q) * 0.6);
         synth.overrides = prev;
-        synth.strength = oldStrength;
+        synth.strength = oldStrength;synth.part=oldPart;
       };
       $('saveFret').onclick = () => {
         const f = get();
@@ -2889,6 +3325,7 @@
       old = opened;
     closePop();
     if (old === name) return;
+    if(lessonReturn && ['lesson','loop','saved','library','speed','align'].includes(name)) finishLesson();
     if (name !== 'help' && name !== 'edit') {
       opener = b;
       opened = name;
@@ -2916,6 +3353,9 @@
   };
   window.addEventListener('resize', place);
   document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase()==='z' && !modal.open && !e.target.matches('input,textarea,[contenteditable]')) {
+      e.preventDefault();historyChange(e.shiftKey);return;
+    }
     if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || modal.open) return;
     if (drag?.host) {
       if (e.key === 'Escape') cancelResize();
@@ -2969,9 +3409,10 @@
   makeOverrides();
   mix();
   rate(cfg.speed);
-  act('follow', cfg.auto);
+  followState(false);
   updateMelodyControl();
   updateChordControl();
+  displayMode();
   if (view.compact) videoMode(true);
   new ResizeObserver(() => {
     layout();
@@ -2980,17 +3421,19 @@
   }).observe(paper);
   layout();
   try {
-    const state = JSON.parse(sessionStorage.getItem('xianpai.position.' + song) || 'null');
+    const state = JSON.parse(sessionStorage.getItem(positionKey) || localStorage.getItem(positionKey) || 'null');
     if (state) {
-      if (!state.fresh) seek(state.t);
-      if (state.loop) {
+      if (!state.fresh && Number.isFinite(state.t)) seek(state.t);
+      if (Array.isArray(state.loop) && state.loop.every(Number.isFinite) && state.loop[0]>=0 && state.loop[0]<state.loop[1] && state.loop[1]<=total) {
         loop = state.loop;
         looping = state.looping;
         renderLoop();
       }
-      if (state.metro) $('metro').click();
+      metro=!!state.metro; act('metro',metro);
       sessionStorage.removeItem('xianpai.position.' + song);
     }
   } catch {}
+  changeCamera(cfg.camera,false);
+  restored=true;
   if (v.readyState >= 1) v.onloadedmetadata();
 })();

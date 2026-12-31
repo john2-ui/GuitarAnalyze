@@ -12,6 +12,7 @@
     <script src="library.js"></script>
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="night.css" />
+    <link rel="stylesheet" href="practice.css" />
     <script src="icons.js" defer></script>
     <script src="piece.js" defer></script>
     <script src="revisions.js" defer></script>
@@ -25,6 +26,8 @@
     <script src="left-hand.js" defer></script>
     <script src="melody.js" defer></script>
     <script src="chords.js" defer></script>
+    <script src="cameras.js" defer></script>
+    <script src="camera.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -44,6 +47,7 @@
         <span>Sungha Jung</span>
       </span>
       <div class="flex"></div>
+      <button id="layoutMode" data-open="layoutMode" title="布局与练习提示"><span id="layoutName">跟练</span><i data-i="ChevronDown"></i></button>
       <button id="saved" data-open="saved" title="收藏和管理练习片段">
         <i data-i="Bookmark"></i>
         <span>练习片段</span>
@@ -98,13 +102,15 @@
         <div id="screen">
           <video id="film" playsinline preload="auto" disablepictureinpicture></video>
           <img id="cover" draggable="false" />
-          <div id="movieMsg" hidden></div>
+
+          <canvas id="handCrop" hidden></canvas><span id="cameraHint" hidden></span>
           <button id="screenPlay" title="播放或暂停  空格"><i data-i="Play"></i></button>
           <button id="leave" title="退出大画面  Esc"><i data-i="Minimize2"></i></button>
           <div id="bigTools">
             <button id="bigPrev" class="skip10" title="后退 10 秒  J"><i data-i="RotateCcw"></i>10</button>
             <span id="bigTime"></span>
             <button id="bigNext" class="skip10" title="前进 10 秒  K">10<i data-i="RotateCcw"></i></button>
+            <button id="bigHand" title="切换全景、左手、右手、双手">全景</button>
             <button id="bigZoom" title="切换画面放大倍数"><i data-i="ZoomIn"></i></button>
           </div>
         </div>
@@ -113,6 +119,9 @@
           <span id="precise" title="视频时间，精确到毫秒">00:00.000</span>
           <button id="forward10" class="skip10" title="前进 10 秒  K">10s<i data-i="RotateCcw"></i></button>
           <div class="flex"></div>
+          <select id="camera" aria-label="手部特写" title="按演奏者视角选择手部特写，定位不清时回到全景">
+            <option value="full">全景</option><option value="left">左手</option><option value="right">右手</option><option value="both">双手</option>
+          </select>
           <button id="hideVideo" title="收起视频，保留原声和指板  V"><i data-i="ChevronUp"></i>收起视频</button>
           <button id="magnify" title="放大后可拖动画面">
             <i data-i="ZoomIn"></i>
@@ -140,6 +149,7 @@
           <div id="pickGuide" aria-label="右手拨弦建议"></div>
           <div id="readout">
             <span id="posText"></span>
+            <button id="lesson" data-open="lesson" title="动作要领、依据与慢练">拆解</button>
             <div id="beats">
               <b></b>
               <b></b>
@@ -176,7 +186,7 @@
           </button>
           <button id="follow" title="自动跟随播放位置">
             <i data-i="LocateFixed"></i>
-            跟随
+            <span id="followLabel">跟随</span>
           </button>
           <span class="divider small"></span>
           <button id="smaller" title="缩小谱面"><i data-i="Minus"></i></button>
@@ -197,6 +207,7 @@
         <time id="elapsed">00:00</time>
         <div id="track" role="slider" tabindex="0" aria-label="视频进度" aria-valuemin="0" aria-valuemax="350">
           <canvas id="wave"></canvas>
+          <div id="chapters"></div>
           <div id="cycle"></div>
           <div id="playhead"></div>
           <span id="hoverTime" hidden></span>
@@ -219,7 +230,7 @@
           <div class="pair">
             <button id="loop" title="循环当前小节或所选片段  L · 拖动谱面或波形两端的蓝色手柄调整范围">
               <i data-i="Repeat"></i>
-              <span id="loopLabel">循环</span>
+              <span id="loopLabel">循环</span><small id="round" hidden></small>
             </button>
             <button id="setLoop" title="设置循环范围" data-open="loop"><i data-i="ChevronDown"></i></button>
           </div>
@@ -233,9 +244,9 @@
           </div>
         </div>
         <div class="sound">
-          <button id="mute" title="视频静音"><i data-i="Volume2"></i></button>
-          <input type="range" id="volume" aria-label="视频音量" min="0" max="100" step="1" />
-          <button id="mix" title="视频原声和 MIDI 试听音量" data-open="mix">
+          <button id="mute" title="全部静音"><i data-i="Volume2"></i></button>
+          <input type="range" id="volume" aria-label="总音量" title="总音量 · 原声、合成吉他和节拍器" min="0" max="100" step="1" />
+          <button id="mix" title="视频原声、MIDI 与分声部音量" data-open="mix">
             <i data-i="SlidersVertical"></i>
             <span>混音</span>
           </button>
@@ -244,6 +255,8 @@
     </footer>
     <div id="pop" hidden></div>
     <dialog id="modal"></dialog>
+    <button id="returnLesson" hidden>结束慢练 · 恢复原速</button>
+    <div id="movieMsg" role="status" hidden></div>
     <div id="toast" role="status" hidden></div>
   </body>
 </html>

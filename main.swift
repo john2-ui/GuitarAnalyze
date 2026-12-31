@@ -72,11 +72,14 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     }
     private var night: Bool { mode == .system ? systemDark : mode == .dark }
     private var appearanceScript: String {
-        """
-        window.nativeAppearance = '\(mode.rawValue)';
-        window.nativeSystemDark = \(systemDark);
-        window.nativeNight = \(night);
-        """
+        switch (mode,systemDark) {
+        case (.light,false): return "window.nativeAppearance='light';window.nativeSystemDark=false;window.nativeNight=false"
+        case (.light,true): return "window.nativeAppearance='light';window.nativeSystemDark=true;window.nativeNight=false"
+        case (.dark,false): return "window.nativeAppearance='dark';window.nativeSystemDark=false;window.nativeNight=true"
+        case (.dark,true): return "window.nativeAppearance='dark';window.nativeSystemDark=true;window.nativeNight=true"
+        case (.system,true): return "window.nativeAppearance='system';window.nativeSystemDark=true;window.nativeNight=true"
+        case (.system,false): return "window.nativeAppearance='system';window.nativeSystemDark=false;window.nativeNight=false"
+        }
     }
     private let site = Bundle.main.resourceURL!.appendingPathComponent("site", isDirectory:true)
     private var home: URL { site.appendingPathComponent("index.html") }
@@ -92,13 +95,13 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     }
 
     private func publishAppearance() {
-        web.evaluateJavaScript("""
-        (() => {
-          const changed = window.nativeSystemDark !== \(systemDark);
-          \(appearanceScript)
-          if (changed) window.dispatchEvent(new Event('xianpai-system-appearance'));
-        })();
-        """)
+        web.callAsyncJavaScript("""
+        const changed = window.nativeSystemDark !== dark;
+        window.nativeAppearance = choice;
+        window.nativeSystemDark = dark;
+        window.nativeNight = night;
+        if (changed) window.dispatchEvent(new Event('xianpai-system-appearance'));
+        """, arguments:["dark":systemDark,"choice":mode.rawValue,"night":night],in:nil,in:.page,completionHandler:nil)
     }
 
     private func updateAppearance(mode newMode: AppearanceMode? = nil) {
@@ -119,11 +122,15 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     // Refresh document-start values for song changes and WebKit process recovery.
     private func installScripts(in controller: WKUserContentController) {
         controller.removeAllUserScripts()
-        let source = appearanceScript + "\n" + bootstrap
-        controller.addUserScript(WKUserScript(source:source, injectionTime:.atDocumentStart, forMainFrameOnly:true))
+        for source in [appearanceScript,bootstrap] {
+            controller.addUserScript(WKUserScript(source:source, injectionTime:.atDocumentStart, forMainFrameOnly:true))
+        }
         #if WEB_TEST
-        if let id = ProcessInfo.processInfo.environment["TEST_SONG"], ["canon","hotel","merry"].contains(id) {
-            let code = "localStorage.setItem('xianpai.lastSong', '\(id)');"
+        if ProcessInfo.processInfo.environment["TEST_RESET"] == "1" {
+            controller.addUserScript(WKUserScript(source:"for(const k of Object.keys(localStorage)) if(k.startsWith('xianpai.')) localStorage.removeItem(k);",injectionTime:.atDocumentStart,forMainFrameOnly:true))
+        }
+        let choices = ["canon":"localStorage.setItem('xianpai.lastSong','canon')","hotel":"localStorage.setItem('xianpai.lastSong','hotel')","merry":"localStorage.setItem('xianpai.lastSong','merry')"]
+        if let id = ProcessInfo.processInfo.environment["TEST_SONG"], let code=choices[id] {
             controller.addUserScript(WKUserScript(source:code, injectionTime:.atDocumentStart, forMainFrameOnly:true))
         }
         let logErrors = """
@@ -140,6 +147,11 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         installMenus()
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
+        #if WEB_TEST
+        if ProcessInfo.processInfo.environment["TEST_FRESH"] == "1" {
+            configuration.websiteDataStore = .nonPersistent()
+        }
+        #endif
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.allowsAirPlayForMediaPlayback = false
@@ -203,7 +215,7 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         window.alphaValue = 0
         window.orderBack(nil)
         window.setFrame(rect, display:true)
-        DispatchQueue.main.asyncAfter(deadline:.now()+30) { self.fail("测试超时") }
+        DispatchQueue.main.asyncAfter(deadline:.now()+75) { self.fail("测试超时") }
         #else
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(web)
@@ -287,6 +299,13 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         #endif
     }
 
+    @objc private func historyAction(_ item: NSMenuItem) {
+        web.callAsyncJavaScript("""
+        if (document.activeElement.matches('textarea,input:not([type=range]),[contenteditable]'))
+          document.execCommand(redo ? 'redo' : 'undo');
+        else window.dispatchEvent(new CustomEvent('practice-history',{detail:redo}));
+        """,arguments:["redo":item.tag == 1],in:nil,in:.page,completionHandler:nil)
+    }
     private func installMenus() {
         let main = NSMenu()
         func menu(_ name:String) -> NSMenu {
@@ -304,8 +323,9 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         app.addItem(.separator())
         app.addItem(withTitle:"退出弦拍", action:#selector(NSApplication.terminate(_:)), keyEquivalent:"q")
         let edit = menu("编辑")
-        edit.addItem(withTitle:"撤销", action:Selector(("undo:")), keyEquivalent:"z")
-        edit.addItem(withTitle:"重做", action:Selector(("redo:")), keyEquivalent:"z").keyEquivalentModifierMask = [.shift,.command]
+        edit.addItem(withTitle:"撤销", action:#selector(historyAction(_:)), keyEquivalent:"z").target = self
+        let redo = edit.addItem(withTitle:"重做", action:#selector(historyAction(_:)), keyEquivalent:"z")
+        redo.target = self; redo.tag = 1; redo.keyEquivalentModifierMask = [.shift,.command]
         edit.addItem(.separator())
         edit.addItem(withTitle:"剪切", action:#selector(NSText.cut(_:)), keyEquivalent:"x")
         edit.addItem(withTitle:"复制", action:#selector(NSText.copy(_:)), keyEquivalent:"c")
@@ -352,7 +372,10 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         let env = ProcessInfo.processInfo.environment
-        guard let script = env["TEST_SCRIPT"], let source = try? String(contentsOfFile:script, encoding:.utf8) else { fail("找不到测试程序"); return }
+        let folder = URL(fileURLWithPath:#filePath).deletingLastPathComponent().appendingPathComponent("test").resolvingSymlinksInPath()
+        let allowed = ["smoke.js","storage.js","system.js","study.js","switch.js","theme.js","triple.js","verify.js","canon-review.js","chords.js","grip-board.js","hands.js","hotel-positions.js","hotel-review.js","hotel-tone.js","loop-resize.js","merry-functions.js","merry-positions.js","positions.js","rehearsal.js","lessons.js","practice.js","resume.js","visual.js"]
+        guard let script = env["TEST_SCRIPT"], allowed.contains(URL(fileURLWithPath:script).lastPathComponent),
+              let source = try? String(contentsOf:folder.appendingPathComponent(URL(fileURLWithPath:script).lastPathComponent), encoding:.utf8) else { fail("找不到测试程序"); return }
         DispatchQueue.main.asyncAfter(deadline:.now()+0.35) {
             self.verifyTitlebar()
             let w = self.window!
@@ -373,7 +396,7 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
                     if let next = value as? String, ["switch:canon","switch:hotel","switch:merry"].contains(next) {
                         let id = String(next.dropFirst(7))
                         print("switching to",id)
-                        webView.evaluateJavaScript("document.getElementById('library').click();document.getElementById('play-\(id)').click()")
+                        webView.callAsyncJavaScript("document.getElementById('library').click();document.getElementById('play-'+song).click()",arguments:["song":id],in:nil,in:.page,completionHandler:nil)
                         return
                     }
                     print(value)

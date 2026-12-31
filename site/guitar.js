@@ -1433,6 +1433,18 @@
   }
 
   class GuitarSynth {
+    static audition(ctx,bus,notes){
+      const voices=[];
+      notes.forEach((n,i)=>{
+        const voice=ctx.createBufferSource(),env=ctx.createGain(),t=ctx.currentTime+.015+i*.038;
+        voice.buffer=noteBuffer(ctx,n);
+        voice.connect(env);env.connect(bus);
+        env.gain.setValueAtTime(.44,t);env.gain.setTargetAtTime(0,t+1.15,.09);
+        voice.onended=()=>{voice.disconnect();env.disconnect();};
+        voice.start(t);voice.stop(t+1.65);voices.push(voice);
+      });
+      return ()=>voices.forEach(v=>{try{v.stop();}catch{}});
+    }
     static get onsets() {
       return onsets;
     }
@@ -1505,7 +1517,16 @@
           gain = ctx.createGain();
         voice.buffer = buf;
         voice.connect(gain);
-        gain.connect(group.shaper);
+        const part=this.part?.(tick,n,row,k);
+        if(part){
+          group.parts ??= {};
+          if(!group.parts[part]){
+            const bus=ctx.createGain();
+            bus.gain.value=this.levels[part]/100;
+            bus.connect(group.shaper);group.parts[part]=bus;
+          }
+          gain.connect(group.parts[part]);
+        } else gain.connect(group.shaper);
         voice.onended = () => {
           voice.disconnect();
           gain.disconnect();

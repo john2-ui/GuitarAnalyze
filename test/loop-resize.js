@@ -1,14 +1,39 @@
 // Run once per song. Exercise the actual DOM handlers and the local video clock.
 const $ = (id) => document.getElementById(id), v = $('film');
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const until = async (f, label) => {
-  for (let n = 0; n < 120 && !f(); n++) await wait(20);
-  if (!f()) throw Error('Timeout: ' + label);
+// Hidden WebKit windows can coalesce timer callbacks to one second.
+// Use media events for precise jumps, especially the short 7/8 beats.
+const until = async (test, label) => {
+  if(test())return;
+  await new Promise((resolve,reject)=>{
+    const names=['loadedmetadata','seeked','playing','timeupdate','pause'];
+    const finish=()=>{
+      clearTimeout(timeout);clearInterval(timer);
+      for(const name of names)v.removeEventListener(name,poll);
+    };
+    const poll=()=>{
+      if(!test())return;
+      finish();
+      // Dispatch the next keyboard gesture after WebKit has left its media callback.
+      const channel=new MessageChannel();
+      channel.port1.onmessage=()=>{channel.port1.close();channel.port2.close();resolve();};
+      channel.port2.postMessage(1);
+    };
+    const timer=setInterval(poll,20);
+    const timeout=setTimeout(()=>{finish();reject(Error('Timeout: '+label+JSON.stringify([v.currentTime,v.paused,v.seeking,cur(),$('precise').textContent,__webErrors])));},20000);
+    for(const name of names)v.addEventListener(name,poll);
+    poll();
+  });
 };
 const check = (ok, label) => { if (!ok) throw Error(label + ' — ' + $('posText').textContent); };
 const key = (name, shiftKey = false) => document.body.dispatchEvent(
   new KeyboardEvent('keydown', { key: name, shiftKey, bubbles: true, cancelable: true }),
 );
+// A decoder can finish an intermediate seek while the last frame is queued.
+const settled = () => {
+  const [m,s]=$('precise').textContent.split(':').map(Number);
+  return !v.seeking && Math.abs(v.currentTime-m*60-s)<.045;
+};
 const cur = () => +document.querySelector('.measure.active .beatMarks .hit')?.textContent;
 const cycle = $('cycle');
 const edges = () => [parseFloat(cycle.style.left), parseFloat(cycle.style.left) + parseFloat(cycle.style.width)];
@@ -45,14 +70,19 @@ $('jumpNo').value = bar;
 $('go').requestSubmit();
 await until(() => !v.seeking && +$('barNo').textContent === bar, 'jump');
 key('ArrowRight'); key('ArrowRight');
-await until(() => !v.seeking && cur() === 3, 'beat 3');
+await until(() => settled() && cur() === 3, 'beat 3');
 const origin = v.currentTime;
 v.playbackRate = 0.5;
 await v.play();
-await until(() => v.currentTime >= origin + 0.06, 'playing beyond beat');
+await new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>reject(Error('video not advancing')),6000);
+  const frame=()=>{if(v.currentTime>=origin+.045){clearTimeout(timeout);resolve();}else v.requestVideoFrameCallback(frame);};
+  v.requestVideoFrameCallback(frame);
+});
+const beforeLeft=[origin,v.currentTime,v.paused,v.seeking,cur(),$('precise').textContent];
 key('ArrowLeft');
-check(cur() === 2 && !v.paused && v.currentTime < origin - 0.04, 'back during playback');
-await until(() => !v.seeking, 'left seek');
+check(cur() === 2 && !v.paused && v.currentTime < origin - 0.04, 'back during playback '+JSON.stringify([beforeLeft,v.currentTime,v.paused,v.seeking,cur(),$('precise').textContent]));
+await until(() => settled(), 'left seek');
 key('ArrowLeft');
 check(cur() === 1,'second left');
 key('ArrowLeft');
@@ -60,7 +90,7 @@ check(+$('barNo').textContent === bar - 1,'previous measure');
 key('ArrowRight');
 check(cur() === 1 && +$('barNo').textContent === bar,'next measure');
 v.pause();
-await until(() => !v.seeking, 'crossing bar');
+await until(() => settled(), 'crossing bar');
 $('loop').click();
 await wait(100);
 const initial = edges();
