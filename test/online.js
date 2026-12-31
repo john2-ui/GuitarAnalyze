@@ -36,6 +36,8 @@ for(const rate of [.5,1,1.5]){
   log.push({rate,count,min,max});
   assert(count>=9,"continuous playback "+rate);
 }
+assert($('biliStatus').dataset.state==='guest','guest in temporary session');
+if(ctl.status().height===360)assert($('source').dataset.warning==='low','missing quality warning');
 v.pause();await sleep(650);
 await until(follows,'paused');
 $('source').click();$('sourceMode').value='local';$('sourceForm').requestSubmit();

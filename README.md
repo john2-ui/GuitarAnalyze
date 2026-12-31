@@ -2,7 +2,7 @@
 
 在六线谱上点一个音，视频就跳到演奏这一音的位置。放慢速度看右手怎么拨弦，同时在指板上看清左手已经按好的和弦。
 
-**[下载 macOS 版 v3.1.0](https://github.com/john2-ui/GuitarAnalyze/releases/download/v3.1.0/GuitarAnalyze-v3.1.0-macOS-arm64.zip)**　·　[查看版本与校验文件](https://github.com/john2-ui/GuitarAnalyze/releases/latest)　·　[练习指南](docs/PRACTICE.md)　·　[加歌与校谱](docs/DEVELOPMENT.md)
+**[下载 macOS 版 v3.1.1](https://github.com/john2-ui/GuitarAnalyze/releases/download/v3.1.1/GuitarAnalyze-v3.1.1-macOS-arm64.zip)**　·　[查看版本与校验文件](https://github.com/john2-ui/GuitarAnalyze/releases/latest)　·　[练习指南](docs/PRACTICE.md)　·　[加歌与校谱](docs/DEVELOPMENT.md)
 
 适用于 Apple 芯片 Mac，macOS 13 及以上。解压后打开 **弦拍.app**。三首演奏视频、同步六线谱和合成音均已内置，练习时无需联网。应用使用本机临时签名，未经 Apple 公证，macOS 可能限制首次打开。也可以在本机从源码构建。
 
@@ -10,7 +10,7 @@
 
 ## 选用 B 站画面
 
-点顶栏的显示器图标，选择「在线优先 · 画质不降级」，再点「保存并切换」。三首内置曲已预填视频链接。需要更高画质时可在弦拍中打开 B 站官网扫码登录。顶栏显示实际清晰度，具体档位取决于片源和账号。默认可完全离线使用。
+点顶栏的显示器图标，选择「在线优先 · 画质不降级」，再点「保存并切换」。三首内置曲已预填视频链接。需要更高画质时可在弦拍中打开 B 站官网扫码登录。「视频源」显示登录状态和实际清晰度。登录失效时可直接重新扫码，画质降至 360P 时也会提醒。具体档位取决于片源和账号。默认可完全离线使用。
 
 原声和节拍仍由本地视频驱动。缓冲时自动显示本地画面。自导入曲目也可以在练习页绑定同一版演奏的链接。详见[登录与校时说明](docs/PRACTICE.md#用-b-站画面看手指)。
 

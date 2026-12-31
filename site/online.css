@@ -24,8 +24,27 @@
 #sourceOffset{text-align:center;font-variant-numeric:tabular-nums}
 #sourceForm .offsetTools button,#biliLogin{background:var(--pale);color:var(--blue)}
 #sourceForm .offsetTools button:hover,#biliLogin:hover{box-shadow:inset 0 0 0 1px var(--blue)}
-#sourceForm .loginTools,.sourceActions{border-top:1px solid var(--edge);padding-top:10px}
+#sourceForm .sourceActions{border-top:1px solid var(--edge);padding-top:10px}
+#sourceForm .loginTools{border-bottom:1px solid var(--edge);padding-bottom:8px;margin-bottom:9px;flex-wrap:wrap}
+#biliStatus{font-size:13px;display:flex;align-items:center;gap:6px;color:var(--sub)}
+#biliStatus::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+#biliStatus[data-state=signed]{color:#09735a}
+#biliStatus[data-state=expired],#source[data-warning],#localSource[data-warning]{color:#ab4809}
+[data-theme=dark] #biliStatus[data-state=signed]{color:#79e0c4}
+[data-theme=dark] :is(#biliStatus[data-state=expired],#source[data-warning],#localSource[data-warning]){color:#ffc582}
+#sourceForm #checkBili{color:var(--blue);margin-left:auto;padding-inline:5px;font-size:12px}
+#sourceForm #biliLogin{background:var(--blue);color:#fff;padding-inline:10px}
+[data-theme=dark] #sourceForm #biliLogin{color:#11213b}
+#sourceForm .loginFooter{display:flex;align-items:center;gap:8px}
+#sourceForm #biliLogout{font-size:12px;color:var(--sub);padding-inline:3px}
+#source[data-warning]::after{content:"";position:absolute;right:1px;top:2px;width:8px;height:8px;border-radius:50%;background:#ef842e}
+#sourceNotice{position:fixed;top:72px;right:14px;z-index:25;max-width:calc(100vw - 28px);display:flex;align-items:center;gap:8px;padding:9px 10px 9px 15px;border-radius:12px;box-shadow:0 5px 22px #0003;background:#273449;color:#fff;font-size:13px;line-height:1.5}
+#sourceNotice[hidden]{display:none}
+#sourceNotice button{font-size:13px;color:#ffd096;flex:none;padding:4px 6px;height:auto}
+#sourceNotice button:hover{background:#ffffff1f}
+#sourceNotice #dismissNotice{font-size:18px;color:#d5e2f6}
 #sourceForm #sourceError{color:#c35c1b;font-weight:550}
+#sourceForm #sourceError[data-cleared]{color:var(--sub)}
 #sourceForm .primary{margin-left:auto;padding-inline:16px}
 @media(max-width:1420px){#head .artist span{display:none}}
 @media(max-width:1310px){#head .artist{display:none}}

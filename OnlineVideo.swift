@@ -44,6 +44,10 @@ final class OnlineVideo: NSObject,WKScriptMessageHandlerWithReply,WKNavigationDe
     private let store:WKWebsiteDataStore
     private var picture:PictureView?
     private var login:WKWebView?
+    private let accountURL=URL(string:"https://api.bilibili.com/x/web-interface/nav")!
+    private var probe:WKWebView?
+    private var probeReply:Reply?
+    private var probeTimer:Timer?
     private var sheet:NSWindow?
     private var finishLogin:Reply?
     private var activeURL:URL?
@@ -137,9 +141,49 @@ final class OnlineVideo: NSObject,WKScriptMessageHandlerWithReply,WKNavigationDe
         picture=p
         p.load(URLRequest(url:url))
     }
+    // Use the same WebKit session as the official page. Only the three possible
+    // outcomes leave WebKit. No profile data or login tokens enter the editor.
+    private func finishProbe(_ status:String="unknown") {
+        probeTimer?.invalidate();probeTimer=nil
+        probe?.navigationDelegate=nil
+        probe?.stopLoading();probe=nil
+        let done=probeReply;probeReply=nil
+        done?(status,nil)
+    }
+    private func checkAccount(_ reply:@escaping Reply) {
+        guard sheet==nil else {reply("unknown",nil);return}
+        finishProbe()
+        let view=WKWebView(frame:.zero,configuration:configuration())
+        probe=view;probeReply=reply
+        view.navigationDelegate=self
+        probeTimer=Timer.scheduledTimer(withTimeInterval:9,repeats:false){ [weak self] _ in self?.finishProbe() }
+        view.load(URLRequest(url:accountURL,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:7))
+    }
+    func webView(_ webView:WKWebView,decidePolicyFor response:WKNavigationResponse,decisionHandler:@escaping (WKNavigationResponsePolicy)->Void) {
+        if webView===probe {
+            guard let http=response.response as? HTTPURLResponse,http.url==accountURL,
+                  http.statusCode==200,http.mimeType=="application/json" else {
+                decisionHandler(.cancel);finishProbe();return
+            }
+        }
+        decisionHandler(.allow)
+    }
+    func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) {
+        guard webView===probe,webView.url==accountURL else{return}
+        webView.callAsyncJavaScript("""
+        const info=JSON.parse(document.body.innerText);
+        if(info.code===0 && info.data?.isLogin===true)return 'signed';
+        if(info.code===-101 && info.data?.isLogin===false)return 'guest';
+        return 'unknown';
+        """,arguments:[:],in:nil,in:.defaultClient){ [weak self,weak webView] result in
+            guard let self,let webView,self.probe===webView else{return}
+            if case .success(let value)=result,let status=value as? String {self.finishProbe(status)}
+            else {self.finishProbe()}
+        }
+    }
     private func loginPanel(_ reply:@escaping Reply) {
         guard let parent=host?.window,sheet==nil else {reply(false,nil);return}
-        stop()
+        finishProbe();stop()
         let size=parent.screen?.visibleFrame.size ?? NSSize(width:1024,height:760)
         let w=NSWindow(contentRect:NSRect(x:0,y:0,width:min(940,size.width-32),height:min(620,size.height-76)),styleMask:[.titled,.resizable],backing:.buffered,defer:false)
         w.isReleasedWhenClosed=false
@@ -199,6 +243,9 @@ final class OnlineVideo: NSObject,WKScriptMessageHandlerWithReply,WKNavigationDe
     }
     func webView(_ webView:WKWebView,decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
         guard let frame=action.targetFrame, let url=action.request.url else {decisionHandler(.cancel);return}
+        if webView===probe {
+            decisionHandler(frame.isMainFrame && url==accountURL ? .allow:.cancel);return
+        }
         if !frame.isMainFrame {
             decisionHandler(url.scheme=="https" || url.absoluteString=="about:blank" ? .allow:.cancel);return
         }
@@ -211,6 +258,7 @@ final class OnlineVideo: NSObject,WKScriptMessageHandlerWithReply,WKNavigationDe
         if webView===picture {state="ready"}
     }
     private func failed(_ view:WKWebView) {
+        if view===probe {finishProbe()}
         if view===picture {state="failed";view.alphaValue=0}
         if view===login {sheet?.title="登录页加载失败，请检查网络后重试"}
     }
@@ -261,9 +309,10 @@ final class OnlineVideo: NSObject,WKScriptMessageHandlerWithReply,WKNavigationDe
                 DispatchQueue.main.async {reply(result?.absoluteString,result==nil ? "请粘贴展开后的 BV 链接" : nil)}
             }.resume()
             session.finishTasksAndInvalidate()
+        case "account":checkAccount(reply)
         case "login":loginPanel(reply)
         case "logout":
-            stop()
+            finishProbe();stop()
             store.removeData(ofTypes:WKWebsiteDataStore.allWebsiteDataTypes(),modifiedSince:.distantPast){reply(true,nil)}
         case "start":
             guard sheet==nil,!id.isEmpty,let str=m["url"] as? String,let url=VideoLink.parse(str) else {reply(nil,"url");return}

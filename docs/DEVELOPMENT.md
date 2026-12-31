@@ -1,4 +1,4 @@
-# 弦拍 3.1.0 · 新曲接入、视频校时与指法复核
+# 弦拍 3.1.1 · 新曲接入、视频校时与指法复核
 
 [返回项目首页](../README.md) · [练习指南](PRACTICE.md)
 
@@ -12,11 +12,13 @@
 2. `site/online.js` 按曲目 ID 保存来源和偏移。公式为 `在线时刻 = 本地时刻 + 偏移毫秒 / 1000`。时长检查只能筛掉明显不同的版本。务必比较开头、中段、末段和剪辑点。偏差若随播放变大，重新核对剪辑和时间轴。不同裁切还要复查双手取景框。
 3. `OnlineVideo.swift` 将登录与画面放在独立 WebKit 会话。主页保持本地资源限制。外部页面不装本地消息接口，不给麦克风或摄像头权限。`site/bili-player.js` 通过网站播放器跟随本地时钟，清晰度仅尝试页面提供的可选档位。官网播放器结构变化时应重新检查画面、菜单、实际分辨率和登录，保留本地回退。
 4. 发布版初次打开保留离线默认值。用户保存在线偏好后才启用相应曲目。已明确选择三首内置曲在线优先的本机可以使用应用偏好 `xianpai.online.builtins`，逐曲显式选择优先于该偏好。
-5. 测试使用独立的 WebKit 临时会话。离线检查覆盖链接清洗、窗口和设置。联网检查会在官网游客状态下打开页面，验证扫码界面并取消，逐曲比较两处画面和三档播放速度。账号可用的高清档位还需本人登录后核对。每次只运行一个可见播放测试。
+5. 登录状态通过播放器共用的 WebKit 会话向 B 站查询。仅在返回有效、明确的登录或未登录响应后更新判断。超时、非预期响应和 360P 画面均不能证明登录失效。前台在线模式每五分钟复查，打开视频源、扫码完成、恢复网络时也会检查。本地只额外记住是否曾确认登录，清除会话时重置该标记。检查或扫码结果与播放器刷新相互独立。
+6. 测试使用独立的 WebKit 临时会话。离线检查覆盖链接清洗、窗口和设置。联网检查会在官网游客状态下打开页面，验证扫码界面并取消，逐曲比较两处画面和三档播放速度。账号可用的高清档位还需本人登录后核对。每次只运行一个可见播放测试。
 
 ```sh
 XIANPAI_TEST_BUILD=1 ./build.sh site test/Test.app
 TEST_FRESH=1 TEST_SCRIPT=source-settings.js TEST_WIDTH=420 TEST_HEIGHT=300 test/Test.app/Contents/MacOS/Xianpai
+TEST_FRESH=1 TEST_SCRIPT=source-account.js TEST_WIDTH=420 TEST_HEIGHT=300 test/Test.app/Contents/MacOS/Xianpai
 TEST_FRESH=1 TEST_SCRIPT=source-login.js test/Test.app/Contents/MacOS/Xianpai
 TEST_FRESH=1 TEST_SCRIPT=online.js TEST_SONG=hotel TEST_WIDTH=650 TEST_HEIGHT=460 test/Test.app/Contents/MacOS/Xianpai
 ```

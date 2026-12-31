@@ -274,7 +274,14 @@
       <form id="sourceForm">
         <div class="sourceHeading"><h2 id="sourceTitle">视频源与画质</h2><button type="button" id="sourceClose" aria-label="关闭">×</button></div>
         <div id="sourceSong"></div>
-        <section class="sourceState"><b id="sourceCurrent"></b><p id="sourceReason" role="status"></p></section>
+        <section class="sourceState">
+          <div class="loginTools">
+            <b id="biliStatus" role="status">B 站 · 未检查</b>
+            <button type="button" id="checkBili" title="联网检查弦拍内的 B 站登录状态">检查状态</button>
+            <button type="button" id="biliLogin">扫码登录</button>
+          </div>
+          <b id="sourceCurrent"></b><p id="sourceReason" role="status"></p>
+        </section>
         <label for="sourceURL">哔哩哔哩视频</label>
         <div class="sourceLink"><input id="sourceURL" type="text" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="粘贴视频链接、分享文字或 BV 号"><button type="button" id="clearSource">清除</button></div>
         <div class="sourceOptions">
@@ -284,8 +291,7 @@
         <label for="sourceOffset">在线画面偏移（毫秒）</label>
         <div class="offsetTools"><button type="button" id="earlySource">−40</button><input type="number" id="sourceOffset" min="-60000" max="60000" step="1" value="0"><button type="button" id="lateSource">+40</button><button type="button" id="zeroSource">归零</button></div>
         <p>请使用同一版演奏。正值会让在线画面往后跳，原声、谱面和校准点保持不变。缓冲时自动显示本地画面。</p>
-        <div class="loginTools"><button type="button" id="biliLogin">B 站扫码登录</button><button type="button" id="biliLogout">清除登录状态</button></div>
-        <p>登录和播放都通过 B 站官网，可能产生观看记录。清晰度取决于片源和账号权限。登录仅供弦拍使用。</p>
+        <div class="loginFooter"><p>通过 B 站官网验证和播放，可能产生观看记录。画质取决于片源和账号权限。</p><button type="button" id="biliLogout">清除登录状态</button></div>
         <p id="sourceError" role="alert" hidden></p>
         <div class="sourceActions"><button type="button" id="sourceReset">恢复原链接</button><button class="primary" id="applySource">保存并切换</button></div>
       </form>
@@ -297,6 +303,11 @@
       <div id="labHead"><h2>练习工具</h2><span id="labSong"></span><button id="labClose" aria-label="关闭练习工具"><i data-i="X"></i></button></div>
       <nav id="labTabs"></nav><div id="labBody"></div>
     </dialog>
+    <aside id="sourceNotice" hidden>
+      <span id="noticeText" role="status"></span>
+      <button id="noticeSource" type="button">视频源</button>
+      <button id="dismissNotice" type="button" aria-label="关闭提醒">×</button>
+    </aside>
     <div id="toast" role="status" hidden></div>
   </body>
 </html>

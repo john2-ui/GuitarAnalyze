@@ -34,16 +34,96 @@ window.onlinePicture=(()=>{
   let base,focus,settings,session,info={},editor,busy=false;
   const listeners=['seeked','seeking','play','pause','ratechange','loadedmetadata','ended','waiting','playing'];
   let previous='';
+  const remembered='xianpai.bili.verified',warned='xianpai.bili.warned';
+  const labels={last:'上次已登录',idle:'未检查',checking:'检查中…',signed:'已登录',guest:'未登录',expired:'登录已失效',unknown:'暂时无法确认'};
+  let account='idle',verified=false,checking=false,checkID=0,checkedAt=0;
+  let low=false,lowTimer,noticeTimer,shown='';
+  try{
+    verified=localStorage.getItem(remembered)==='1';
+    shown=sessionStorage.getItem(warned)||'';
+  }catch{}
+  const enabled=()=>settings?.mode!=='local'&&!!settings?.url;
+  function dismiss(){
+    clearTimeout(noticeTimer);
+    if(!$('sourceNotice').hidden)$('sourceNotice').hidden=true;
+  }
+  function markNotice(kind){
+    shown=kind;
+    try{sessionStorage.setItem(warned,kind);}catch{}
+  }
+  function notify(){
+    const expired=account==='expired';
+    const kind=expired?'expired':low?'low':'';
+    if(!kind || !enabled()){
+      dismiss();
+      return;
+    }
+    if(shown===kind || checking || busy || document.hidden || $('modal').open || $('sources').open ||
+       $('lab').open!==!!focus.imported)return;
+    markNotice(kind);
+    const login=expired||account==='guest';
+    const panel=$('sourceNotice');
+    const container=focus.imported?$('lab'):document.body;
+    if(panel.parentElement!==container)container.append(panel);
+    $('noticeText').textContent=expired?'B 站登录已失效，请重新扫码。':
+      'B 站画面为 '+info.height+'P。'+(account==='guest'?'登录后可尝试更高清晰度。':'请检查画质设置。');
+    $('noticeSource').textContent=expired?'重新扫码':login?'扫码登录':'视频源';
+    panel.hidden=false;
+    clearTimeout(noticeTimer);noticeTimer=setTimeout(dismiss,10000);
+  }
+  function recordAccount(value){
+    if(value==='signed'||value==='cleared'){
+      verified=value==='signed';
+      try{
+        if(verified)localStorage.setItem(remembered,'1');
+        else localStorage.removeItem(remembered);
+      }catch{}
+      if(shown==='expired'||!verified){markNotice('');dismiss();}
+    }
+    account=value==='guest'?(verified?'expired':'guest'):value==='cleared'?'guest':
+      value==='signed'?'signed':'unknown';
+    checkedAt=Date.now();describe();
+  }
+  async function checkAccount(force=false){
+    if(checking || busy || (!force && (!enabled() || document.hidden || Date.now()-checkedAt<60000)))return;
+    if($('sourceError').dataset.cleared){
+      $('sourceError').hidden=true;delete $('sourceError').dataset.cleared;
+    }
+    const request=++checkID;
+    checking=true;describe();
+    let value;
+    try{value=await send('account');}catch{value='unknown';}
+    if(request!==checkID)return;
+    checking=false;recordAccount(value);
+  }
+  function monitorQuality(){
+    const h=info.height;
+    if(!h || !['playing','standby','lower','seeking'].includes(info.state))return;
+    if(h>360){
+      clearTimeout(lowTimer);lowTimer=null;
+      if(low && shown==='low'){markNotice('');dismiss();}
+      low=false;
+    }else if(!low && !lowTimer){
+      // The player often starts in 360P before it applies the chosen quality.
+      lowTimer=setTimeout(()=>{
+        lowTimer=null;
+        if(!enabled() || !info.height || info.height>360)return;
+        low=true;checkAccount(account==='signed');describe();
+      },3000);
+    }
+  }
   function describe(){
     if(!focus)return;
     const h=focus.video.videoHeight;
+    const expired=account==='expired',warn=enabled()&&(expired||low);
+    const status=checking?'checking':account==='idle'&&verified?'last':account;
     const local=h?'本地 '+h+'P':'本地视频',quality=info.height?'B 站 '+info.height+'P':'B 站';
     const state=info.state;
     const ready=['playing','standby'].includes(state);
     const reason={
       idle:'仅使用本地视频。选择在线优先并保存后才连接 B 站。',
       loading:'正在连接 B 站，当前可直接用本地视频练习。',
-      failed:'在线画面暂不可用，已使用本地视频。请检查网络或重新登录后重试。',
+      failed:'在线画面暂不可用，已使用本地视频。请检查网络后重试。',
       lower:quality+' 低于本地画质，已保留 '+local+'。',
       different:'链接的时长或分 P 与本地演奏不符，已使用本地视频。请检查版本和片头偏移。',
       seeking:'在线画面正在定位或缓冲，暂时显示本地画面。',
@@ -52,18 +132,31 @@ window.onlinePicture=(()=>{
     }[state]||'正在连接…';
     const label=ready?quality:state==='loading'?'连接中':state==='seeking'?'同步中':local;
     const button=focus.button;
-    const description=[focus.id,reason,label,info.login,quality,local,$('sources').open].join('|');
+    const description=[focus.id,reason,label,info.login,quality,local,$('sources').open,status,warn,expired,busy].join('|');
     if(previous===description)return;
     previous=description;
-    if(focus===base)$('sourceLabel').textContent=state==='idle'?'视频源':label;
-    else button.textContent='视频源 · '+label;
+    const caption=warn&&expired?'登录失效':state==='idle'?'视频源':label;
+    if(focus===base)$('sourceLabel').textContent=caption;
+    else button.textContent='视频源 · '+caption;
+    if(warn)button.dataset.warning=expired?'expired':'low';
+    else delete button.dataset.warning;
+    const badge=$('biliStatus');
+    badge.dataset.state=status;badge.textContent='B 站 · '+labels[status];
+    $('checkBili').disabled=checking||busy;
+    $('checkBili').textContent=checking?'检查中…':account==='idle'?'检查状态':'刷新状态';
+    $('biliLogin').textContent=expired?'重新扫码':account==='signed'?'切换账号':'扫码登录';
+    $('biliLogin').disabled=$('biliLogout').disabled=busy;
+    $('applySource').disabled=busy;
     button.dataset.source=ready?'online':state;
-    button.title='视频源与画质 · '+reason;
+    button.title='视频源与画质 · B 站'+labels[status]+' · '+reason;
     button.setAttribute('aria-label',button.title);
     if($('sources').open){
       $('sourceCurrent').textContent=local+'　/　'+(info.height?quality:'在线画面未就绪');
-      $('sourceReason').textContent=reason+(info.login?' 登录可查看账号支持的画质。':'');
+      $('sourceReason').textContent=reason+(expired&&enabled()?' 请重新扫码登录。':
+        account==='unknown'?' 请检查网络后刷新状态。':
+        account==='guest'&&info.login?' 登录可查看账号支持的画质。':'');
     }
+    notify();
   }
   function end(){
     const s=session;session=null;
@@ -83,22 +176,24 @@ window.onlinePicture=(()=>{
       !obstructed && !document.body.classList.contains('myTurn') && r.width>20 && r.height>15 &&
       r.top>=boundary.top-1 && r.bottom<=boundary.bottom+1 &&
       (imported || (!document.body.classList.contains('compactVideo') && $('cover').hidden));
-    const holes=imported?[]:['leave','bigTools','cameraHint'].map(id=>$(id).getBoundingClientRect()).filter(overlap).map(rect);
+    const holes=(imported?['sourceNotice']:['leave','bigTools','cameraHint','sourceNotice']).map(id=>$(id).getBoundingClientRect()).filter(overlap).map(rect);
     return {active,rect:rect(r),holes,radius:parseFloat(getComputedStyle(host).borderRadius)||0};
   }
   function start(){
-    end();info={state:'idle'};
+    end();dismiss();clearTimeout(lowTimer);lowTimer=null;low=false;
+    info={state:'idle'};
     if(!focus)return;
     describe();
     const item=focus,v=item.video,c=settings;
     if(c.mode==='local'||!c.url)return;
+    checkAccount();
     const id=crypto.randomUUID();
     const url=new URL(c.url),bv=url.pathname.split('/')[2],part=Number(url.searchParams.get('p')||1);
     const s=session={id,item,origin:performance.now(),jump:true,buffer:0};
     info={state:'loading'};describe();
     function fail(state,extra={}){
       if(session!==s)return;
-      end();info={...extra,state};describe();
+      end();info={...extra,state};monitorQuality();describe();
     }
     function plan(ms){
       if(session!==s)return;
@@ -120,7 +215,7 @@ window.onlinePicture=(()=>{
         if(session!==s)return;
         if(['different','failed','lower'].includes(result.state)){fail(result.state,result);return;}
         if(result.state!=='stale'){
-          info=result;describe();
+          info=result;monitorQuality();describe();
           if(result.state==='loading' && now-s.origin>18000){fail('failed');return;}
           if(result.state==='seeking'){
             s.buffer=jump||!s.buffer?now:s.buffer;
@@ -156,14 +251,15 @@ window.onlinePicture=(()=>{
     $('sourceURL').value=c.url;$('sourceMode').value=c.mode;
     $('sourceQuality').value=c.limit;$('sourceOffset').value=c.offset;
   }
-  function open(item){
+  function open(item,refresh=true){
     if(item!==focus)return;
     item.closePop?.();item.pause();editor=item;
     $('sourceSong').textContent=item.title;draft(settings);
     $('sourceReset').hidden=!presets[item.id];$('sourceError').hidden=true;
-    $('sources').showModal();invalidate();describe();
+    dismiss();$('sources').showModal();$('sources').scrollTop=0;invalidate();describe();
+    if(refresh && enabled())checkAccount(true);
   }
-  function problem(message){$('sourceError').textContent=message;$('sourceError').hidden=false;}
+  function problem(message){delete $('sourceError').dataset.cleared;$('sourceError').textContent=message;$('sourceError').hidden=false;}
   async function save(e){
     e.preventDefault();
     if(busy||!editor||editor!==focus)return;
@@ -181,23 +277,29 @@ window.onlinePicture=(()=>{
       catch{return problem('无法保存，检查本机剩余空间。');}
       const keep=session && settings.url===next.url && settings.mode===next.mode &&
         settings.offset===next.offset && settings.limit===next.limit;
-      settings=next;$('sources').close();
+      settings=next;busy=false;$('sources').close();
       if(!keep)start();
     }catch{problem('无法识别这个链接。短链请先在浏览器展开，再粘贴视频页地址。');}
-    finally{busy=false;$('applySource').disabled=false;}
+    finally{busy=false;describe();$('applySource').disabled=false;}
   }
   async function auth(action){
     if(busy)return;
     const b=$('biliLogout');
     if(action==='logout'&&!b.dataset.armed){b.dataset.armed='yes';b.textContent='确认清除';return;}
-    busy=true;end();
+    busy=true;end();++checkID;checking=false;describe();
     $('sourceError').hidden=true;
     try{
       const ok=await send(action);
       if(action==='login'&&ok&&$('sourceURL').value&&$('sourceMode').value==='local')$('sourceMode').value='auto';
-      if(action==='logout')problem('已清除弦拍内的 B 站登录和缓存。');
+      if(action==='logout'){
+        recordAccount('cleared');problem('已清除弦拍内的 B 站登录和缓存。');$('sourceError').dataset.cleared='yes';
+      }
     }catch{problem('未完成验证，可以稍后再试。');}
-    finally{busy=false;b.textContent='清除登录状态';delete b.dataset.armed;start();}
+    finally{
+      busy=false;b.textContent='清除登录状态';delete b.dataset.armed;
+      if(action==='login')checkAccount(true);
+      start();
+    }
   }
   function init(item){
     base=item;
@@ -205,7 +307,7 @@ window.onlinePicture=(()=>{
     $('sourceForm').onsubmit=save;
     $('sourceClose').onclick=()=>$('sources').close();
     $('sources').onclose=()=>{
-      editor=null;delete $('biliLogout').dataset.armed;$('biliLogout').textContent='清除登录状态';session?.tick();
+      editor=null;delete $('biliLogout').dataset.armed;$('biliLogout').textContent='清除登录状态';session?.tick();describe();notify();
     };
     $('sourceURL').oninput=()=>{
       $('sourceMode').value=$('sourceURL').value.trim()?'auto':'local';
@@ -216,13 +318,26 @@ window.onlinePicture=(()=>{
     for(const [name,delta] of [['earlySource',-40],['lateSource',40],['zeroSource',0]]){
       $(name).onclick=()=>{const el=$('sourceOffset');el.value=delta?Math.min(60000,Math.max(-60000,(+el.value||0)+delta)):0;};
     }
+    $('checkBili').onclick=()=>checkAccount(true);
+    $('dismissNotice').onclick=dismiss;
+    $('noticeSource').onclick=()=>{
+      const login=['expired','guest'].includes(account);
+      open(focus,!login);
+      if(login)auth('login');
+    };
     $('biliLogin').onclick=()=>auth('login');$('biliLogout').onclick=()=>auth('logout');
-    window.addEventListener('online',()=>{if(info.state==='failed')start();});
+    window.addEventListener('online',()=>{
+      if(enabled())checkAccount(true);
+      if(info.state==='failed')start();
+    });
+    window.addEventListener('focus',()=>{checkAccount();notify();});
+    setInterval(()=>checkAccount(),300000);
     window.addEventListener('pagehide',end);
     window.addEventListener('resize',invalidate);
-    document.addEventListener('visibilitychange',invalidate);
+    document.addEventListener('visibilitychange',()=>{invalidate();checkAccount();notify();});
     document.addEventListener('scroll',e=>{if(['studio','labBody'].includes(e.target.id))invalidate();},true);
-    const watch=new MutationObserver(invalidate);
+    new MutationObserver(()=>session?.tick()).observe($('sourceNotice'),{attributes:true,attributeFilter:['hidden']});
+    const watch=new MutationObserver(()=>{invalidate();notify();});
     for(const id of ['lab','modal','pop','screen','cover','toast','movieMsg']){
       watch.observe($(id),{attributes:true,attributeFilter:['open','hidden','class']});
     }
