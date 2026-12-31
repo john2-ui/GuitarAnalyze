@@ -15,12 +15,16 @@ const d=new DataTransfer();d.items.add(f);d.items.add(movie);$('localFiles').fil
 await until(()=>$('savePiece'),'input');ok(+$('localCapo').value===3,'known');click('savePiece');
 await until(()=>$('localFilm')?.readyState>=2,'load');const v=$('localFilm');v.volume=0;
 ok(Math.abs(v.currentTime-11.018)<.08,'intro '+v.currentTime);
+click('localSource');ok($('sources').open&&!$('sourceURL').value,'wrong preset');
+change('sourceURL','BV1i4411D7uJ','input');ok($('sourceMode').value==='auto','auto');change('sourceMode','local');
+click('applySource');await wait(180);ok(!$('sources').open,'save video');
 change('goLocal','124');await wait(140);ok($('localInfo').textContent.includes('125 小节'),'bar');
 change('localSpeed','0.5');click('localLoop');click('localPlay');await wait(520);ok(v.playbackRate===.5&&!v.paused,'speed '+v.playbackRate+' '+v.paused);v.pause();
 click('localSync');change('localScrub',v.currentTime+.015,'input');await wait(130);click('applySync');
 ok($('importStatus').textContent.includes('已保存'),'sync');
 const a=await practiceStore.list('song');ok(a.length===1&&a[0].marks.length===1&&a[0].loop,'save');
 click('backSongs');await until(()=>$('local-'+a[0].id),'list');click('local-'+a[0].id);await until(()=>$('localFilm')?.readyState>=2,'reopen');ok($('localLoop').textContent.includes('退出'),'persist');
+click('localSource');ok($('sourceURL').value.includes('BV1i4411D7uJ'),'retain source');click('sourceClose');
 click('backSongs');const key='delete-'+a[0].id;await until(()=>$(key),'delete');
 click(key);click(key);await wait(300);ok((await practiceStore.list('song')).length===0,'removed');
-ok(!__webErrors.length,'errors');return [score.title,score.bars.length,score.count,a[0].method];
+ok(!localStorage.getItem('xianpai.videoSource.v1.'+a[0].id),'forget');ok(!__webErrors.length,'errors');return [score.title,score.bars.length,score.count,a[0].method];

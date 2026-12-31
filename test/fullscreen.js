@@ -8,7 +8,7 @@ const clickTarget=id=>{
 };
 $('film').muted=true;
 ok($('head').getBoundingClientRect().top===0,'header offset');
-for(const id of ['tools','layoutMode','nightMode','revision','jump','play'])clickTarget(id);
+for(const id of ['source','tools','layoutMode','nightMode','revision','jump','play'])clickTarget(id);
 clickTarget('library').click();
 for(const id of ['canon','hotel','merry'])clickTarget('play-'+id);
 clickTarget('library').click();

@@ -29,6 +29,8 @@
     <script src="cameras.js" defer></script>
     <script src="camera.js" defer></script>
     <link rel="stylesheet" href="workbench.css" />
+    <link rel="stylesheet" href="online.css" />
+    <script src="online.js" defer></script>
     <script src="training.js" defer></script>
     <script src="takes.js" defer></script>
     <script src="reader.js" defer></script>
@@ -55,6 +57,10 @@
         <span>Sungha Jung</span>
       </span>
       <div class="flex"></div>
+      <button id="source" title="视频源与画质" aria-haspopup="dialog">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="M8 21h8M10 9l4 2-4 2z"/></svg>
+        <span id="sourceLabel">视频源</span>
+      </button>
       <button id="tools" title="练习工具"><i data-i="Guitar"></i>练习工具</button>
       <button id="layoutMode" data-open="layoutMode" title="布局与练习提示"><span id="layoutName">跟练</span><i data-i="ChevronDown"></i></button>
       <button id="saved" data-open="saved" title="收藏和管理练习片段">
@@ -264,6 +270,26 @@
     </footer>
     <div id="pop" hidden></div>
     <dialog id="modal"></dialog>
+    <dialog id="sources" aria-labelledby="sourceTitle">
+      <form id="sourceForm">
+        <div class="sourceHeading"><h2 id="sourceTitle">视频源与画质</h2><button type="button" id="sourceClose" aria-label="关闭">×</button></div>
+        <div id="sourceSong"></div>
+        <section class="sourceState"><b id="sourceCurrent"></b><p id="sourceReason" role="status"></p></section>
+        <label for="sourceURL">哔哩哔哩视频</label>
+        <div class="sourceLink"><input id="sourceURL" type="text" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="粘贴视频链接、分享文字或 BV 号"><button type="button" id="clearSource">清除</button></div>
+        <div class="sourceOptions">
+          <label>播放方式<select id="sourceMode"><option value="auto">在线优先 · 画质不降级</option><option value="online">在线优先 · 允许较低画质</option><option value="local">仅用本地视频</option></select></label>
+          <label>首选清晰度<select id="sourceQuality"><option value="1080">1080P</option><option value="720">720P</option><option value="480">480P</option><option value="0">跟随 B 站</option></select></label>
+        </div>
+        <label for="sourceOffset">在线画面偏移（毫秒）</label>
+        <div class="offsetTools"><button type="button" id="earlySource">−40</button><input type="number" id="sourceOffset" min="-60000" max="60000" step="1" value="0"><button type="button" id="lateSource">+40</button><button type="button" id="zeroSource">归零</button></div>
+        <p>请使用同一版演奏。正值会让在线画面往后跳，原声、谱面和校准点保持不变。缓冲时自动显示本地画面。</p>
+        <div class="loginTools"><button type="button" id="biliLogin">B 站扫码登录</button><button type="button" id="biliLogout">清除登录状态</button></div>
+        <p>登录和播放都通过 B 站官网，可能产生观看记录。清晰度取决于片源和账号权限。登录仅供弦拍使用。</p>
+        <p id="sourceError" role="alert" hidden></p>
+        <div class="sourceActions"><button type="button" id="sourceReset">恢复原链接</button><button class="primary" id="applySource">保存并切换</button></div>
+      </form>
+    </dialog>
     <button id="returnLesson" hidden>结束慢练 · 恢复原速</button>
     <div id="movieMsg" role="status" hidden></div>
     <div id="practiceStrip" hidden></div>

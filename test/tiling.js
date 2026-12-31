@@ -18,7 +18,7 @@ function hit(id){
   return el;
 }
 function controls(){
-  for(const id of ['library','tools','layoutMode','saved','align','nightMode','appearance','help','jump',
+  for(const id of ['library','source','tools','layoutMode','saved','align','nightMode','appearance','help','jump',
     'chordMode','melody','melodyOptions','revision','follow','smaller','scale','larger','play','rate',
     'loop','setLoop','metro','setMetro','mix'])hit(id);
   for(const el of document.querySelectorAll('body,#head,.sheethead,.controls,#studio,.boardhead,#readout,#moviebar')){

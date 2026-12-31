@@ -89,7 +89,7 @@ window.setupImport=lab=>{
         }).className='labLine';
         const del=button(r,'delete-'+m.id,'移除',async()=>{
           if(!del.dataset.armed){del.dataset.armed='1';del.textContent='确认移除本机曲目';return;}
-          try{await db.remove(m.id);if(alive)open('import');}catch(e){problem(e);}
+          try{await db.remove(m.id);window.onlinePicture.forget(m.id);if(alive)open('import');}catch(e){problem(e);}
         });
       }
     }).catch(problem);
@@ -123,6 +123,8 @@ window.setupImport=lab=>{
       const scrub=node('input','movieTime',left);scrub.type='range';scrub.min=0;scrub.max=item.duration;scrub.step='.001';scrub.id='localScrub';scrub.setAttribute('aria-label','视频位置');
       const info=text(left,'','labTitle');info.id='localInfo';
       const tools=row(left),play=button(tools,'localPlay','播放',()=>{if(video.paused)run();else video.pause();},true);
+      const source=button(line,'localSource','视频源',()=>{});
+      const releasePicture=window.onlinePicture.attach({id:item.id,title:item.title,video,element:video,button:source,pause:()=>video.pause(),clock:()=>video.currentTime});
       const jump=k=>{video.pause();if(!adjust&&repeat&&(k<repeat[0]||k>repeat[1]))repeat=null;display(k,true);if(!adjust)video.currentTime=when(events[idx].sec);save();};
       button(tools,'localPrev','上一音',()=>jump(Math.max(0,idx-1)));
       button(tools,'localNext','下一音',()=>jump(Math.min(events.length-1,idx+1)));
@@ -226,12 +228,13 @@ window.setupImport=lab=>{
       scrub.oninput=()=>{video.pause();video.currentTime=+scrub.value;if(!adjust)display(which(+scrub.value));};
       display(idx,true);
       const key=e=>{
-        if(e.metaKey||e.altKey||e.ctrlKey||e.target.matches('input,select,textarea'))return;
+        if($('sources').open||e.metaKey||e.altKey||e.ctrlKey||e.target.matches('input,select,textarea'))return;
         if(e.code==='Space'){e.preventDefault();play.click();}
         if(e.code==='ArrowLeft'||e.code==='ArrowRight'){e.preventDefault();$(e.code==='ArrowLeft'?'localPrev':'localNext').click();}
       };
       document.addEventListener('keydown',key);
       stop=()=>{
+        releasePicture();
         document.removeEventListener('keydown',key);clearInterval(timer);video.onpause=video.onplay=video.onended=video.onloadedmetadata=video.onerror=video.onseeked=null;
         video.pause();video.removeAttribute('src');video.load();window.webkit.messageHandlers.screenAwake.postMessage(false);save();
       };

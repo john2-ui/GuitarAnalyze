@@ -56,8 +56,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIdentifier</key><string>$identifier</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-<key>CFBundleShortVersionString</key><string>3.0.2</string>
-<key>CFBundleVersion</key><string>19</string>
+<key>CFBundleShortVersionString</key><string>3.1.0</string>
+<key>CFBundleVersion</key><string>20</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
 <key>NSHighResolutionCapable</key><true/>
@@ -68,7 +68,7 @@ $icon
 </dict></plist>
 PLIST
 /usr/bin/plutil -lint "$app/Contents/Info.plist" >/dev/null
-/usr/bin/xcrun swiftc -target arm64-apple-macosx13.0 "${flags[@]}" -framework AppKit -framework WebKit "$here/main.swift" -o "$app/Contents/MacOS/Xianpai"
+/usr/bin/xcrun swiftc -target arm64-apple-macosx13.0 "${flags[@]}" -framework AppKit -framework WebKit "$here/main.swift" "$here/OnlineVideo.swift" -o "$app/Contents/MacOS/Xianpai"
 /usr/bin/codesign --force --sign - --timestamp=none "$app"
 /usr/bin/codesign --verify --strict --deep "$app"
 if [ -e "$dst" ]; then mv "$dst" "$scratch/previous.app"; fi

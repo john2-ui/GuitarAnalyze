@@ -112,6 +112,7 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     // draws this empty toolbar above the WebView, covering the song selector.
     private let header = NSToolbar(identifier:"PracticeHeader")
     private var web: WKWebView!
+    private lazy var online=OnlineVideo(home:home)
     private var awake: NSObjectProtocol?
     private func displayAwake(_ value: Bool) {
         if value && awake == nil {
@@ -193,6 +194,11 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     // Refresh document-start values for song changes and WebKit process recovery.
     private func installScripts(in controller: WKUserContentController) {
         controller.removeAllUserScripts()
+        #if !WEB_TEST
+        if UserDefaults.standard.bool(forKey:"xianpai.online.builtins") {
+            controller.addUserScript(WKUserScript(source:"window.preferBundledLinks=true",injectionTime:.atDocumentStart,forMainFrameOnly:true))
+        }
+        #endif
         for source in [appearanceScript,bootstrap] {
             controller.addUserScript(WKUserScript(source:source, injectionTime:.atDocumentStart, forMainFrameOnly:true))
         }
@@ -236,6 +242,7 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         configuration.userContentController.add(self, name:"nightMode")
         configuration.userContentController.add(self, name:"screenAwake")
         configuration.userContentController.addScriptMessageHandler(ReferenceTrack(), contentWorld:.page, name:"referenceWave")
+        configuration.userContentController.addScriptMessageHandler(online, contentWorld:.page, name:"videoSource")
         #if WEB_TEST
         configuration.userContentController.add(self, name:"simulateSystemDark")
         #endif
@@ -282,6 +289,7 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         window.isReleasedWhenClosed = false
         let content = window.contentView!
         web = WKWebView(frame:content.bounds, configuration:configuration)
+        online.host=web
         applyAppearance()
         appearanceObservation = NSApplication.shared.observe(\.effectiveAppearance, options:[.new]) { [weak self] _, _ in
             DispatchQueue.main.async { [weak self] in self?.updateAppearance() }
@@ -305,6 +313,9 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         window.ignoresMouseEvents = true
         if checkingFullScreen {
             window.orderFront(nil)
+        } else if env["TEST_SCRIPT"]=="online.js" {
+            // WebKit suspends video in fully occluded windows.
+            window.orderFrontRegardless()
         } else {
             window.alphaValue = 0
             window.orderBack(nil)
@@ -407,11 +418,13 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         decisionHandler(.allow)
     }
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        online.stop()
         displayAwake(false)
         // A system change can race a new document after its start scripts were selected.
         publishAppearance()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        online.stop()
         displayAwake(false)
         webView.loadFileURL(home, allowingReadAccessTo:site)
     }
@@ -550,7 +563,7 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     private func runTestScript(_ webView: WKWebView) {
         let env = ProcessInfo.processInfo.environment
         let folder = URL(fileURLWithPath:#filePath).deletingLastPathComponent().appendingPathComponent("test").resolvingSymlinksInPath()
-        let allowed = ["smoke.js","storage.js","system.js","study.js","switch.js","theme.js","triple.js","verify.js","canon-review.js","chords.js","grip-board.js","hands.js","hotel-positions.js","hotel-review.js","hotel-tone.js","loop-resize.js","merry-functions.js","merry-positions.js","positions.js","rehearsal.js","lessons.js","practice.js","resume.js","visual.js","workbench.js","training.js","takes.js","import.js","feedback.js","fullscreen.js","tiling.js"]
+        let allowed = ["smoke.js","storage.js","system.js","study.js","switch.js","theme.js","triple.js","verify.js","canon-review.js","chords.js","grip-board.js","hands.js","hotel-positions.js","hotel-review.js","hotel-tone.js","loop-resize.js","merry-functions.js","merry-positions.js","positions.js","rehearsal.js","lessons.js","practice.js","resume.js","visual.js","workbench.js","training.js","takes.js","import.js","feedback.js","fullscreen.js","tiling.js","online.js","source-settings.js","source-login.js"]
         guard let script = env["TEST_SCRIPT"], allowed.contains(URL(fileURLWithPath:script).lastPathComponent),
               let source = try? String(contentsOf:folder.appendingPathComponent(URL(fileURLWithPath:script).lastPathComponent), encoding:.utf8) else { fail("找不到测试程序"); return }
         DispatchQueue.main.asyncAfter(deadline:.now()+0.35) {
@@ -615,7 +628,7 @@ let application = NSApplication.shared
 let player = Player()
 application.delegate = player
 #if WEB_TEST
-application.setActivationPolicy(URL(fileURLWithPath:ProcessInfo.processInfo.environment["TEST_SCRIPT"] ?? "").lastPathComponent == "fullscreen.js" ? .accessory : .prohibited)
+application.setActivationPolicy(["fullscreen.js","online.js"].contains(URL(fileURLWithPath:ProcessInfo.processInfo.environment["TEST_SCRIPT"] ?? "").lastPathComponent) ? .accessory : .prohibited)
 #else
 application.setActivationPolicy(.regular)
 #endif

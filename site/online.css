@@ -1,0 +1,41 @@
+#source{font-size:13px;font-weight:550;gap:5px;padding-inline:7px;position:relative}
+#source[data-source=online]{color:var(--blue);background:var(--pale)}
+#source[data-source=loading] svg,#source[data-source=seeking] svg{color:var(--blue)}
+#source:is([data-source=lower],[data-source=failed],[data-source=different])::after{
+  content:"";position:absolute;right:3px;top:3px;width:6px;height:6px;border-radius:50%;background:#cf8222
+}
+#sources{padding:21px 23px;width:min(458px,95vw);max-height:calc(100vh - 24px)}
+#sourceForm{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+#sourceForm :is(p,#sourceSong){font-size:12px;color:var(--sub);line-height:1.62}
+#sourceForm .sourceHeading,#sourceForm .sourceLink,#sourceForm .offsetTools,#sourceForm .sourceActions,#sourceForm .loginTools{
+  display:flex;gap:6px;align-items:center
+}
+#sourceForm .sourceHeading,#sourceForm .sourceActions,#sourceForm .loginTools{justify-content:space-between}
+#sourceClose{font-size:23px;width:28px;height:28px}
+#sourceSong{margin-top:-9px;overflow-wrap:anywhere}
+#sourceForm label{display:grid;gap:6px;font-weight:550;font-size:13px}
+#sourceForm input,#sourceForm select{width:100%;border:1px solid var(--edge);border-radius:8px;padding:6px 8px;font-size:13px;height:35px;color:var(--ink);background:var(--bg);user-select:text}
+#sourceForm button{flex:none;font-size:13px}
+#sourceForm #sourceClose{font-size:22px}
+#sourceForm .sourceState{padding:12px;border-radius:10px;background:var(--pale);margin-bottom:3px}
+#sourceCurrent{font-size:14px;color:var(--blue)}
+#sourceReason{margin-top:3px}
+#sourceForm .sourceOptions{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:10px;margin-block:3px}
+#sourceOffset{text-align:center;font-variant-numeric:tabular-nums}
+#sourceForm .offsetTools button,#biliLogin{background:var(--pale);color:var(--blue)}
+#sourceForm .offsetTools button:hover,#biliLogin:hover{box-shadow:inset 0 0 0 1px var(--blue)}
+#sourceForm .loginTools,.sourceActions{border-top:1px solid var(--edge);padding-top:10px}
+#sourceForm #sourceError{color:#c35c1b;font-weight:550}
+#sourceForm .primary{margin-left:auto;padding-inline:16px}
+@media(max-width:1420px){#head .artist span{display:none}}
+@media(max-width:1310px){#head .artist{display:none}}
+@media(max-width:1190px){#sourceLabel{display:none} #source{width:32px;padding:0}}
+@media(max-width:860px){#head .brand,#head .divider{display:none}}
+@media(max-width:520px){#head #source{width:25px;padding:0} #head #help{width:24px}}
+@media(max-height:600px){
+  #sources{padding:10px 15px}
+  #sourceForm{gap:6px}
+  #sourceForm .sourceHeading,.sourceActions{position:sticky;top:-10px;z-index:1;background:white;padding-block:5px}
+  #sourceForm .sourceActions{top:auto;bottom:-10px}
+  [data-theme=dark] #sourceForm :is(.sourceHeading,.sourceActions){background:var(--panel)}
+}
