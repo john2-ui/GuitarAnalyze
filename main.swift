@@ -108,6 +108,9 @@ private enum AppearanceMode: String {
 
 final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private var window: PracticeWindow!
+    // Only the windowed traffic lights need a toolbar. In full screen macOS
+    // draws this empty toolbar above the WebView, covering the song selector.
+    private let header = NSToolbar(identifier:"PracticeHeader")
     private var web: WKWebView!
     private var awake: NSObjectProtocol?
     private func displayAwake(_ value: Bool) {
@@ -199,7 +202,7 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         }
         let choices = ["canon":"localStorage.setItem('xianpai.lastSong','canon')","hotel":"localStorage.setItem('xianpai.lastSong','hotel')","merry":"localStorage.setItem('xianpai.lastSong','merry')"]
         if let id = ProcessInfo.processInfo.environment["TEST_SONG"], let code=choices[id],
-           !["triple.js","switch.js"].contains(URL(fileURLWithPath:ProcessInfo.processInfo.environment["TEST_SCRIPT"] ?? "").lastPathComponent) {
+           !["triple.js","switch.js","fullscreen.js"].contains(URL(fileURLWithPath:ProcessInfo.processInfo.environment["TEST_SCRIPT"] ?? "").lastPathComponent) {
             controller.addUserScript(WKUserScript(source:code, injectionTime:.atDocumentStart, forMainFrameOnly:true))
         }
         let logErrors = """
@@ -217,7 +220,7 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
         #if WEB_TEST
-        if ProcessInfo.processInfo.environment["TEST_FRESH"] == "1" {
+        if checkingFullScreen || ProcessInfo.processInfo.environment["TEST_FRESH"] == "1" {
             configuration.websiteDataStore = .nonPersistent()
         }
         #endif
@@ -252,7 +255,6 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         window.titlebarSeparatorStyle = .none
         // Reserve a native, transparent toolbar tall enough for the 64 pt web header.
         window.toolbarStyle = .unified
-        let header = NSToolbar(identifier:"PracticeHeader")
         header.showsBaselineSeparator = false
         header.allowsUserCustomization = false
         window.toolbar = header
@@ -284,8 +286,12 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         window.delegate = self
         #if WEB_TEST
         window.ignoresMouseEvents = true
-        window.alphaValue = 0
-        window.orderBack(nil)
+        if checkingFullScreen {
+            window.orderFront(nil)
+        } else {
+            window.alphaValue = 0
+            window.orderBack(nil)
+        }
         window.setFrame(rect, display:true)
         DispatchQueue.main.asyncAfter(deadline:.now()+75) { self.fail("测试超时") }
         #else
@@ -308,7 +314,46 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     func windowDidResize(_ notification: Notification) { window.centerTitleButtons() }
     func windowDidBecomeKey(_ notification: Notification) { window.centerTitleButtons() }
     func windowDidEndLiveResize(_ notification: Notification) { window.centerTitleButtons() }
-    func windowDidExitFullScreen(_ notification: Notification) { window.centerTitleButtons() }
+    private func configureTitlebar(fullScreen: Bool) {
+        window.headerPress = nil
+        if fullScreen {
+            if window.toolbar != nil { window.toolbar = nil }
+        } else {
+            if window.toolbar !== header {
+                let frame = window.frame
+                window.toolbar = header
+                if window.frame != frame { window.setFrame(frame, display:true) }
+            }
+            window.centerTitleButtons()
+        }
+    }
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        configureTitlebar(fullScreen:true)
+    }
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        configureTitlebar(fullScreen:false)
+        #if WEB_TEST
+        if checkingFullScreen { fail("全屏切换失败") }
+        #endif
+    }
+    func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        configureTitlebar(fullScreen:true)
+        #if WEB_TEST
+        if checkingFullScreen { fail("退出全屏失败") }
+        #endif
+    }
+    func windowDidEnterFullScreen(_ notification: Notification) {
+        configureTitlebar(fullScreen:true)
+        #if WEB_TEST
+        if checkingFullScreen { runWindowCheck() }
+        #endif
+    }
+    func windowDidExitFullScreen(_ notification: Notification) {
+        configureTitlebar(fullScreen:false)
+        #if WEB_TEST
+        if checkingFullScreen { runWindowCheck() }
+        #endif
+    }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame else { return }
@@ -330,11 +375,11 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
             updateAppearance(mode:value.boolValue ? .dark : .light)
             return
         }
-        guard message.name == "headerDrag",
+        guard message.name == "headerDrag", !window.styleMask.contains(.fullScreen),
               let event = window.headerPress, NSEvent.pressedMouseButtons & 1 != 0 else { return }
         window.headerPress = nil
         if event.clickCount == 2 { window.performZoom(nil) }
-        else if !window.styleMask.contains(.fullScreen) { window.performDrag(with:event) }
+        else { window.performDrag(with:event) }
     }
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard navigationAction.targetFrame?.isMainFrame == true, let url = navigationAction.request.url,
@@ -416,11 +461,43 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         NSApp.mainMenu = main
     }
     #if WEB_TEST
+    private var checkingFullScreen: Bool {
+        URL(fileURLWithPath: ProcessInfo.processInfo.environment["TEST_SCRIPT"] ?? "").lastPathComponent == "fullscreen.js"
+    }
+    private var windowPass = 0
+    private var originalSize = NSSize.zero
+    private func runWindowCheck() {
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.45) {
+            if !self.window.styleMask.contains(.fullScreen) {
+                self.verifyTitlebar()
+                guard self.window.frame.size == self.originalSize else { self.fail("退出全屏后窗口尺寸改变"); return }
+                if self.windowPass == 2 { print("Fullscreen round trips OK"); exit(0) }
+                self.windowPass += 1
+                self.window.toggleFullScreen(nil)
+            } else {
+                self.runTestScript(self.web)
+            }
+        }
+    }
+
     // WebKit snapshots omit the window decorations. Check the actual window too.
     private func verifyTitlebar() {
         guard let root = window.contentView?.superview else { fail("窗口缺少内容视图"); return }
         guard web.frame.equalTo(window.contentView!.bounds) else {
             fail("网页未贴合窗口 \(web.frame) / \(window.contentView!.bounds)"); return
+        }
+        if window.styleMask.contains(.fullScreen) {
+            let top = web.convert(web.bounds, to:nil).maxY
+            let clipped = top - window.contentLayoutRect.maxY
+            print("Fullscreen web", web.bounds.size, "layout", window.contentLayoutRect, "covered",clipped,"toolbar",window.toolbar?.isVisible as Any)
+            for x in [225.0, window.frame.width - 40] {
+                let point = root.convert(NSPoint(x:x, y:top-32), from:nil)
+                guard let hit = root.hitTest(point), hit === web || hit.isDescendant(of:web) else {
+                    fail("全屏原生标题栏遮住页面按钮，位置 \(point)，命中 \(String(describing:root.hitTest(point)))"); return
+                }
+            }
+            guard clipped < 1 else { fail("系统栏遮挡页面 \(clipped) pt"); return }
+            return
         }
         for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
             guard let button = window.standardWindowButton(type) else { fail("缺少系统按钮"); return }
@@ -446,9 +523,17 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if checkingFullScreen && windowPass == 0 {
+            originalSize = window.frame.size
+            runWindowCheck()
+            return
+        }
+        runTestScript(webView)
+    }
+    private func runTestScript(_ webView: WKWebView) {
         let env = ProcessInfo.processInfo.environment
         let folder = URL(fileURLWithPath:#filePath).deletingLastPathComponent().appendingPathComponent("test").resolvingSymlinksInPath()
-        let allowed = ["smoke.js","storage.js","system.js","study.js","switch.js","theme.js","triple.js","verify.js","canon-review.js","chords.js","grip-board.js","hands.js","hotel-positions.js","hotel-review.js","hotel-tone.js","loop-resize.js","merry-functions.js","merry-positions.js","positions.js","rehearsal.js","lessons.js","practice.js","resume.js","visual.js","workbench.js","training.js","takes.js","import.js","feedback.js"]
+        let allowed = ["smoke.js","storage.js","system.js","study.js","switch.js","theme.js","triple.js","verify.js","canon-review.js","chords.js","grip-board.js","hands.js","hotel-positions.js","hotel-review.js","hotel-tone.js","loop-resize.js","merry-functions.js","merry-positions.js","positions.js","rehearsal.js","lessons.js","practice.js","resume.js","visual.js","workbench.js","training.js","takes.js","import.js","feedback.js","fullscreen.js"]
         guard let script = env["TEST_SCRIPT"], allowed.contains(URL(fileURLWithPath:script).lastPathComponent),
               let source = try? String(contentsOf:folder.appendingPathComponent(URL(fileURLWithPath:script).lastPathComponent), encoding:.utf8) else { fail("找不到测试程序"); return }
         DispatchQueue.main.asyncAfter(deadline:.now()+0.35) {
@@ -486,6 +571,11 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
                         return
                     }
                     print(value)
+                    if self.checkingFullScreen {
+                        guard self.window.styleMask.contains(.fullScreen) else { self.fail("切歌退出了全屏");return }
+                        self.window.toggleFullScreen(nil)
+                        return
+                    }
                     guard let path = env["TEST_SNAPSHOT"] else { exit(0) }
                     let config = WKSnapshotConfiguration()
                     config.snapshotWidth = NSNumber(value:Double(webView.bounds.width))
@@ -507,7 +597,7 @@ let application = NSApplication.shared
 let player = Player()
 application.delegate = player
 #if WEB_TEST
-application.setActivationPolicy(.prohibited)
+application.setActivationPolicy(URL(fileURLWithPath:ProcessInfo.processInfo.environment["TEST_SCRIPT"] ?? "").lastPathComponent == "fullscreen.js" ? .accessory : .prohibited)
 #else
 application.setActivationPolicy(.regular)
 #endif
