@@ -165,7 +165,9 @@
   const neighboringBar = (d) => bars[clip(currentBar.n - 1 + d, 0, bars.length - 1)].start;
   function neighboringBeat(d) {
     const n = indexAt(beats, pos + 0.002, (x) => x);
-    return beats[clip(n + (d > 0 ? 1 : Math.abs(beats[n] - pos) < 0.003 ? -1 : 0), 0, beats.length - 1)];
+    // During playback the cursor has almost always moved past the beat.
+    // Step from its index, even for repeated key presses while seeking.
+    return beats[clip(n + d, 0, beats.length - 1)];
   }
   const events = [],
     grid = [],
@@ -1012,8 +1014,116 @@
     if (edge && x > 0.99) q = b.grid.at(-1);
     return { b, q: q + b.start, x: lerp(b.coords, q), label: ev.target.closest('.mLabel') !== null };
   }
+  // Loop intervals are half-open. Both grips snap to actual boundaries, so
+  // revisiting the same boundary never extends the loop by an extra note.
+  const loopHint = node('div', 'loopHint', document.body);
+  loopHint.hidden = true;
+  function addGrip(container, edge) {
+    const grip = node('span', 'loopGrip', container);
+    grip.dataset.edge = edge;
+    grip.title = edge ? '拖动调整循环终点' : '拖动调整循环起点';
+  }
+  addGrip($('cycle'), 0);
+  addGrip($('cycle'), 1);
+  function startResize(ev) {
+    const grip = ev.target.closest('.loopGrip');
+    if (!grip || !looping || !loop) return false;
+    ev.preventDefault();
+    const edge = +grip.dataset.edge;
+    const host = ev.currentTarget;
+    // The band can move to another bar and be replaced mid-drag. Capture
+    // on the persistent container, never on the disposable grip.
+    if (ev.isTrusted) host.setPointerCapture(ev.pointerId);
+    drag = { host, edge, id: ev.pointerId, oldLoop: loop, x: ev.clientX, y: ev.clientY,
+      select: false, resume: false, scroll: 0 };
+    hoverLine.remove();
+    $('hoverTime').hidden = true;
+    return true;
+  }
+  function scoreBoundary(x, y) {
+    const bounds = paper.getBoundingClientRect();
+    const hit = document.elementFromPoint(
+      clip(x, bounds.left + 1, bounds.right - 12),
+      clip(y, bounds.top + 1, bounds.bottom - 1),
+    );
+    let el = hit?.closest('.measure');
+    if (!el) {
+      // Take the nearest bar when the pointer is in the margin of a row.
+      const row = document.elementFromPoint(bounds.left + bounds.width / 2,
+        clip(y, bounds.top + 1, bounds.bottom - 1))?.closest('.line');
+      if (!row) return null;
+      el = x < bounds.left + bounds.width / 2 ? row.querySelector('.measure') : row.lastElementChild;
+    }
+    const bar = bars[+el.dataset.n - 1], r = el.getBoundingClientRect();
+    const ratio = (x - r.left) / r.width;
+    const at = (q) => lerp(bar.coords, q);
+    const closest = bar.grid.reduce((a, q) =>
+      Math.abs(at(q) - ratio) < Math.abs(at(a) - ratio) ? q : a, bar.beats);
+    return bar.start + closest;
+  }
+  function resizeAtPointer() {
+    const { edge, host, oldLoop, px, py } = drag;
+    let q;
+    if (host === lines) {
+      q = scoreBoundary(px, py);
+      if (q === null) return;
+    } else {
+      const t = time(oldLoop[edge]) + (px - drag.x) * duration / host.getBoundingClientRect().width;
+      const n = indexAt(grid, quarter(t), (v) => v);
+      q = grid[n];
+      if (n + 1 < grid.length && time(grid[n + 1]) - t < t - time(q)) q = grid[n + 1];
+    }
+    const [a, b] = oldLoop;
+    q = edge ? Math.max(q, nextGrid(a)) : Math.min(q, grid[indexAt(grid, b - 0.00001, (v) => v)]);
+    if (q !== loop[edge]) {
+      loop = edge ? [a, q] : [q, b];
+      renderLoop();
+    }
+    const last = grid[indexAt(grid, loop[1] - 0.00001, (v) => v)];
+    loopHint.textContent = fmtQ(loop[0]) + '  至  ' + fmtQ(last);
+    loopHint.hidden = false;
+    const half = loopHint.offsetWidth / 2 + 8;
+    loopHint.style.left = clip(px, half, innerWidth - half) + 'px';
+    loopHint.style.top = clip(py - 46, 8, innerHeight - 42) + 'px';
+  }
+  function scrollResize() {
+    const r = paper.getBoundingClientRect(), y = drag.py;
+    const dy = clip(y - clip(y, r.top + 20, r.bottom - 20), -12, 12);
+    drag.scroll = 0;
+    if (!dy) return;
+    const before = paper.scrollTop;
+    paper.scrollTop += dy;
+    if (paper.scrollTop === before) return;
+    resizeAtPointer();
+    drag.scroll = requestAnimationFrame(scrollResize);
+  }
+  function finishResize(cancel) {
+    const d = drag;
+    drag = null;
+    cancelAnimationFrame(d.scroll);
+    if (d.host.hasPointerCapture(d.id)) d.host.releasePointerCapture(d.id);
+    document.body.classList.remove('resizingLoop');
+    loopHint.hidden = true;
+    if (!d.select) return;
+    if (cancel) {
+      loop = d.oldLoop;
+      renderLoop();
+    } else if (loop[0] !== d.oldLoop[0] || pos < loop[0] || pos >= loop[1]) {
+      seekQ(loop[0]);
+    }
+    if (d.resume) v.play().catch(() => toast('已暂停，按空格继续'));
+  }
+  function cancelResize() {
+    if (drag?.host) finishResize(true);
+  }
+  window.addEventListener('blur', cancelResize);
+  for (const host of [lines, $('track')]) {
+    host.addEventListener('lostpointercapture', (e) => {
+      if (drag?.host === host && e.pointerId === drag.id) cancelResize();
+    });
+  }
   lines.onpointerdown = (ev) => {
-    if (ev.button !== 0) return;
+    if (ev.button !== 0 || drag || startResize(ev)) return;
     const z = spot(ev);
     if (!z) return;
     hoverLine.remove();
@@ -1030,6 +1140,22 @@
   lines.onpointerleave = () => hoverLine.remove();
   document.addEventListener('pointermove', (ev) => {
     if (!drag) return;
+    if (drag.host) {
+      if (ev.pointerId !== drag.id) return;
+      if (!drag.select) {
+        if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 2) return;
+        drag.select = true;
+        drag.resume = !v.paused;
+        endCount();
+        v.pause();
+        document.body.classList.add('resizingLoop');
+      }
+      drag.px = ev.clientX;
+      drag.py = ev.clientY;
+      resizeAtPointer();
+      if (drag.host === lines && !drag.scroll) drag.scroll = requestAnimationFrame(scrollResize);
+      return;
+    }
     if (!drag.select && Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 6) return;
     const z = spot(ev, true);
     if (!z) return;
@@ -1047,8 +1173,12 @@
     looping = true;
     renderLoop();
   });
-  document.addEventListener('pointerup', () => {
+  document.addEventListener('pointerup', (ev) => {
     if (!drag) return;
+    if (drag.host) {
+      if (ev.pointerId === drag.id) finishResize(false);
+      return;
+    }
     const { select, from } = drag;
     drag = null;
     if (select) {
@@ -1056,7 +1186,11 @@
       toast('循环已选中，按空格播放');
     } else seekQ(from.label ? from.b.start : from.q);
   });
-  document.addEventListener('pointercancel', () => {
+  document.addEventListener('pointercancel', (ev) => {
+    if (drag?.host) {
+      if (ev.pointerId === drag.id) cancelResize();
+      return;
+    }
     if (drag) {
       loop = drag.oldLoop;
       looping = drag.oldOn;
@@ -1083,6 +1217,8 @@
       el.style.right = (b >= bar.end ? 0 : 100 - lerp(bar.coords, b - s) * 100) + '%';
       el.classList.toggle('a', n === first);
       el.classList.toggle('b', n === last);
+      if (n === first) addGrip(el, 0);
+      if (n === last) addGrip(el, 1);
     }
     cy.style.display = 'block';
     cy.style.left = (time(a) / duration) * 100 + '%';
@@ -1558,6 +1694,7 @@
   };
   let scrubbing = false;
   function scrub(e) {
+    if (drag) return;
     const r = $('track').getBoundingClientRect(),
       p = clip((e.clientX - r.left) / r.width, 0, 1),
       t = p * duration;
@@ -1567,7 +1704,7 @@
     if (scrubbing) seek(t);
   }
   $('track').onpointerdown = (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || drag || startResize(e)) return;
     scrubbing = true;
     e.currentTarget.setPointerCapture(e.pointerId);
     scrub(e);
@@ -1907,7 +2044,7 @@
         '循环区间',
         pick('a', '起点', a, false) +
           pick('b', '终点', b, true) +
-          small('终点包含所选音符，持续到下一个拍位或音符前。也可直接在谱面上拖选。') +
+          small('终点包含所选音符。可直接拖动谱面或底部波形上的蓝色手柄调整两端。') +
           '<div class="acts">' +
           btn('clearLoop', '清除') +
           btn('oneBar', '当前小节') +
@@ -2094,7 +2231,7 @@
       box(
         '练习指南',
         small(
-          '点击谱上的数字或拍位看对应画面。暂停时点击会定格，播放时点击会接着演奏。拖选音符即可循环，从小节号拖动可按整小节选取。',
+          '点击谱上的数字或拍位看对应画面。拖选音符即可循环，从小节号拖动可按整小节选取。拖动谱面或波形的蓝色手柄调整首尾，松手后恢复原来的播放状态，拖动中按 Esc 可取消。',
         ) +
           small(
             '右手绿色标记表示本次拨弦。P 拇指、I 食指、M 中指、A 无名指。左手击、勾、滑的目标音通常不重拨。亮蓝是当前音，浅蓝是预按或保持的手指，无需重拨。双手指法来自演奏画面、前后动作与谱面推断。',
@@ -2575,6 +2712,11 @@
   window.addEventListener('resize', place);
   document.addEventListener('keydown', (e) => {
     if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || modal.open) return;
+    if (drag?.host) {
+      if (e.key === 'Escape') cancelResize();
+      e.preventDefault();
+      return;
+    }
     if (e.key === 'Escape') {
       if (!pop.hidden) closePop();
       else if ($('screen').classList.contains('big')) big();

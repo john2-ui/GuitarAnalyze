@@ -616,6 +616,74 @@ main {
 .loopband.a.b {
   border-radius: 6px;
 }
+.loopGrip {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  width: 15px;
+  pointer-events: auto;
+  cursor: ew-resize;
+  touch-action: none;
+  z-index: 3;
+  color: var(--blue);
+}
+.loopGrip[data-edge='0'] {
+  right: calc(100% - 2px);
+}
+.loopGrip[data-edge='1'] {
+  left: calc(100% - 2px);
+  transform: scaleX(-1);
+}
+.loopGrip::before,
+.loopGrip::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  background: currentColor;
+}
+.loopGrip::before {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+}
+.loopGrip::after {
+  width: 12px;
+  height: 24px;
+  top: calc(50% - 12px);
+  border-radius: 5px 2px 2px 5px;
+  background: linear-gradient(var(--bg),var(--bg)) center / 2px 12px no-repeat currentColor;
+  box-shadow: 0 1px 3px #12275026;
+}
+.loopband .loopGrip::after {
+  top: 12%;
+}
+.loopband .loopGrip[data-edge='1']::after {
+  top: auto;
+  bottom: 12%;
+}
+.loopGrip:hover::after {
+  width: 14px;
+}
+.resizingLoop, .resizingLoop * {
+  cursor: ew-resize !important;
+}
+.resizingLoop .loopGrip {
+  pointer-events: none;
+}
+.loopHint {
+  position: fixed;
+  z-index: 40;
+  pointer-events: none;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 12px;
+  font-weight: 560;
+  white-space: pre;
+  border-radius: 7px;
+  padding: 6px 10px;
+  transform: translateX(-50%);
+  box-shadow: 0 2px 6px #12275030;
+}
 #back {
   position: absolute;
   bottom: 18px;
@@ -694,8 +762,13 @@ time {
   height: 100%;
   pointer-events: none;
   background: #2b66f024;
-  border-inline: 2px solid var(--blue);
   display: none;
+}
+#cycle .loopGrip[data-edge='0'] {
+  right: 100%;
+}
+#cycle .loopGrip[data-edge='1'] {
+  left: 100%;
 }
 #hoverTime {
   position: absolute;
