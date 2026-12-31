@@ -1,5 +1,50 @@
 import AppKit
 import WebKit
+import AVFoundation
+
+// Return one RMS value per 10 ms. Only the three bundled tracks are readable.
+final class ReferenceTrack: NSObject, WKScriptMessageHandlerWithReply {
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
+        guard message.frameInfo.isMainFrame, let request = message.body as? [String:Any],
+              let song = request["song"] as? String, let file = ["hotel":"hotel","canon":"film","merry":"merry"][song],
+              let a = request["start"] as? Double, let duration = request["duration"] as? Double,
+              a.isFinite, duration.isFinite, a >= 0, a < 420, duration > 0, duration <= 421,
+              let url = Bundle.main.url(forResource:file, withExtension:"mp4", subdirectory:"site") else {
+            replyHandler(nil,"无效的原声范围"); return
+        }
+        Task {
+            do {
+                let envelope = try await Self.read(url, a, duration)
+                replyHandler(envelope,nil)
+            } catch { replyHandler(nil,"无法解码原声") }
+        }
+    }
+    static func read(_ url: URL, _ start: Double, _ duration: Double) async throws -> [Double] {
+        let asset = AVURLAsset(url:url)
+        guard let track = try await asset.loadTracks(withMediaType:.audio).first else { return [] }
+        let reader = try AVAssetReader(asset:asset)
+        let sink = AVAssetReaderTrackOutput(track:track,outputSettings:[
+            AVFormatIDKey:kAudioFormatLinearPCM, AVSampleRateKey:16000, AVNumberOfChannelsKey:1,
+            AVLinearPCMIsFloatKey:true, AVLinearPCMBitDepthKey:32, AVLinearPCMIsNonInterleaved:false
+        ])
+        guard reader.canAdd(sink) else { return [] }
+        reader.add(sink)
+        reader.timeRange = CMTimeRange(start:CMTime(seconds:start,preferredTimescale:16000),duration:CMTime(seconds:duration,preferredTimescale:16000))
+        guard reader.startReading() else {return []}
+        var bins = [Double](repeating:0,count:Int(ceil(duration*100)))
+        while let sample = sink.copyNextSampleBuffer() {
+            guard let block = CMSampleBufferGetDataBuffer(sample) else { continue }
+            let off = Int(((CMSampleBufferGetPresentationTimeStamp(sample).seconds-start)*16000).rounded())
+            let count = CMBlockBufferGetDataLength(block)/4
+            var floats = [Float](repeating:0,count:count)
+            guard count>0, CMBlockBufferCopyDataBytes(block,atOffset:0,dataLength:count*4,destination:&floats)==kCMBlockBufferNoErr else {continue}
+            for (i,v) in floats.enumerated() where off+i>=0 && (off+i)/160<bins.count {
+                bins[(off+i)/160] += Double(v*v)
+            }
+        }
+        return bins.map{sqrt($0/160)}
+    }
+}
 
 // The JS message may request a drag, but only for a real, still active mouse-down.
 final class PracticeWindow: NSWindow {
@@ -176,6 +221,7 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         configuration.userContentController.add(self, name:"appearance")
         configuration.userContentController.add(self, name:"nightMode")
         configuration.userContentController.add(self, name:"screenAwake")
+        configuration.userContentController.addScriptMessageHandler(ReferenceTrack(), contentWorld:.page, name:"referenceWave")
         #if WEB_TEST
         configuration.userContentController.add(self, name:"simulateSystemDark")
         #endif

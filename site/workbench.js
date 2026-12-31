@@ -160,19 +160,19 @@ window.Workbench = api => {
     const start=Math.max(0,e.q-e.b.unit*.5);
     return [api.snap(start),api.after(Math.min(api.total-.0001,e.q+e.b.unit-.0001))];
   }
-  function begin(items,repeat=false){
+  function begin(items,repeat=false,settings={}){
     if(!items.length)return;
     close();lab.training?.stop();stopQueue();api.endLesson();api.pause();
-    queue={items,repeat,i:0,old:api.snapshot()};
+    queue={items,repeat,i:0,settings,old:api.snapshot()};
     playItem(0);
   }
   function playItem(i){
     if(!queue)return;
     if(i>=queue.items.length){stopQueue();toast('这组练习已完成');return;}
     queue.i=Math.max(0,i);const e=queue.items[queue.i];
-    const [a,b]=span(e);
+    const [a,b]=queue.settings.range||span(e);
     api.pause();api.camera(api.picks(e).includes('x')?'right':'both');
-    api.setLoop(a,b);api.rate(.5);api.seek(a);api.play();
+    api.setLoop(a,b);api.rate(queue.settings.speed||.5);api.seek(a);api.play();
     strip();
   }
   function stopQueue(){
@@ -267,5 +267,6 @@ window.Workbench = api => {
     outside(t){if(focus&&api.loop&&(t<time(api.loop[0])-.02||t>=time(api.loop[1])))setFocus(false);}
   };
   window.setupTraining(lab);
+  window.setupTakes(lab);
   return lab;
 };

@@ -56,11 +56,12 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIdentifier</key><string>$identifier</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-<key>CFBundleShortVersionString</key><string>2.1.0</string>
-<key>CFBundleVersion</key><string>14</string>
+<key>CFBundleShortVersionString</key><string>2.2.0</string>
+<key>CFBundleVersion</key><string>15</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSCameraUsageDescription</key><string>仅在你主动勾选录像并开始录制时，用摄像头记录自己的动作，以便本机对照。</string>
 <key>NSMicrophoneUsageDescription</key><string>主动开始调音或录音时，使用麦克风在本机分析琴声。</string>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 $icon

@@ -42,3 +42,11 @@
 .cameraPanel{position:fixed;z-index:12;width:288px;min-width:210px;max-width:60vw;max-height:80vh;resize:both;overflow:hidden;background:#101a29;border-radius:10px;box-shadow:0 6px 22px #0003;display:flex;flex-direction:column}
 .cameraPanel .labRow{cursor:move;margin:3px 9px;color:white}.cameraPanel p{flex:1;margin:0;color:#dceaff}
 .cameraPanel button{color:white;font-size:13px;min-width:22px;height:26px}.cameraPanel canvas{width:100%;min-height:0;object-fit:contain;flex:1 1 auto}
+.takeVideos{display:flex;gap:8px}.takeVideos video{width:49%;aspect-ratio:16/9;border-radius:8px;background:#172331}.takeVideos video:not([src]):not(:playing){background:#172331}
+#takeStatus{font-size:13px;font-variant-numeric:tabular-nums;color:var(--blue)}
+.dualWave{position:relative;overflow:hidden;border-radius:7px;background:#1d2b40;margin:10px 0}
+.dualWave>div{display:flex;align-items:center;border-bottom:1px solid #354358}
+.dualWave p{width:52px;flex:none;text-align:center;color:#d6e5ff}
+.dualWave canvas{width:calc(100% - 52px);cursor:crosshair}
+.dualWave:after{content:'';position:absolute;inset:0 auto 0 calc(52px + (100% - 52px) * var(--fraction,0));width:2px;background:#fff;pointer-events:none}
+#lab #takeTime{width:100%;padding:0;accent-color:var(--blue)}
