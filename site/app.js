@@ -1555,7 +1555,7 @@
     $('round').textContent=(cfg.lock?'锁定 · ':'')+'第 '+(rounds+1)+' 轮'+(cfg.ramp ? (cfg.speed*100>=cfg.goal?' · 达标':' · ↗'+cfg.goal+'%'):'');
   }
   function renderLoop() {
-    lab?.filter();
+    lab?.training?.checkRange();lab?.filter();
     const span=looping&&loop ? loop.join(',') : '';
     if(span!==lastSpan && !drag){rounds=0; lastSpan=span;}
     showRound();
@@ -1670,7 +1670,7 @@
   function schedule() {
     if (
       !ctx ||
-      (!metro && !cfg.midi) ||
+      (!metro && !lab?.training?.active && !cfg.midi) ||
       !rolling ||
       v.paused ||
       v.seeking ||
@@ -1687,10 +1687,10 @@
     if (looping) a = Math.max(loop[0] - 0.00002, a);
     const end = Math.min(quarter(t + 0.118 * r), looping ? loop[1] - 0.000001 : total);
     if (a >= end) return;
-    if (metro) {
+    if (metro || lab?.training?.active) {
       for (let j = indexAt(beats, a, (x) => x); j < beats.length && beats[j] < end; j++) {
         const q = beats[j];
-        if (q >= a && (!merry || q < 666.5)) pulse(at(q), cfg.accent && downbeats.has(q));
+        if (q >= a && !lab?.training?.skip(q) && (!merry || q < 666.5)) pulse(at(q), cfg.accent && downbeats.has(q));
       }
     }
     if (cfg.midi) {
@@ -1714,7 +1714,7 @@
     save();
   }
   function mix() {
-    v.volume = cfg.video * cfg.master / 10000;
+    v.volume = lab?.training?.quiet ? 0 : cfg.video * cfg.master / 10000;
     $('mute').innerHTML = icon(!cfg.master ? 'VolumeX' : cfg.master <= 40 ? 'Volume1' : 'Volume2');
     $('mute').title = cfg.master ? '全部静音' : '恢复总音量';
     $('mute').setAttribute('aria-label',$('mute').title);
@@ -1724,7 +1724,7 @@
     if (ctx) {
       for(const [part,bus] of Object.entries(synth?.group?.parts || {}))bus.gain.setTargetAtTime(cfg[part]/100,ctx.currentTime,.012);
       masterBus.gain.setTargetAtTime(cfg.master/100,ctx.currentTime,0.006);
-      midiBus.gain.setTargetAtTime(cfg.midi / 100, ctx.currentTime, 0.012);
+      midiBus.gain.setTargetAtTime(lab?.training?.quiet ? 0 : cfg.midi / 100, ctx.currentTime, 0.012);
       clickBus.gain.setTargetAtTime(cfg.click / 100, ctx.currentTime, 0.012);
     }
   }
@@ -1937,6 +1937,7 @@
     seek((Math.floor(base * fps + 0.00001) + n + 0.35) / fps, { keep: true });
   }
   function toggleLoop() {
+    if(lab?.training?.active){lab.training.stop();return;}
     if(lab?.queued){lab.cancel();return;}
     endCount();
     if(lessonReturn){finishLesson();return;}
@@ -3339,6 +3340,7 @@
       old = opened;
     closePop();
     if (old === name) return;
+    if(lab?.training?.active && ['loop','lesson','saved','library','align','edit'].includes(name))lab.training.stop();
     if(lab?.queued && ['loop','lesson','saved','library','align','edit'].includes(name))lab.cancel();
     if(lessonReturn && ['lesson','loop','saved','library','speed','align'].includes(name)) finishLesson();
     if (name !== 'help' && name !== 'edit') {
@@ -3368,7 +3370,7 @@
   };
   window.addEventListener('resize', place);
   document.addEventListener('keydown', (e) => {
-    if($('lab').open)return;
+    if($('lab').open || lab?.training?.pedal(e))return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase()==='z' && !modal.open && !e.target.matches('input,textarea,[contenteditable]')) {
       e.preventDefault();historyChange(e.shiftKey);return;
     }

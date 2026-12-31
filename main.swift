@@ -61,9 +61,22 @@ private enum AppearanceMode: String {
     }
 }
 
-final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler {
+final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private var window: PracticeWindow!
     private var web: WKWebView!
+    private var awake: NSObjectProtocol?
+    private func displayAwake(_ value: Bool) {
+        if value && awake == nil {
+            awake = ProcessInfo.processInfo.beginActivity(options: [.idleDisplaySleepDisabled], reason: "弦拍正在练习")
+        } else if !value, let token = awake {
+            ProcessInfo.processInfo.endActivity(token)
+            awake = nil
+        }
+    }
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        guard frame.isMainFrame, webView.url?.standardizedFileURL.path == home.standardizedFileURL.path, webView.url?.isFileURL == true else { decisionHandler(.deny); return }
+        decisionHandler(.prompt)
+    }
     private var mode = AppearanceMode.load()
     private var systemDark = false
     private var appearanceObservation: NSKeyValueObservation?
@@ -162,6 +175,7 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         configuration.userContentController.add(self, name:"headerDrag")
         configuration.userContentController.add(self, name:"appearance")
         configuration.userContentController.add(self, name:"nightMode")
+        configuration.userContentController.add(self, name:"screenAwake")
         #if WEB_TEST
         configuration.userContentController.add(self, name:"simulateSystemDark")
         #endif
@@ -200,6 +214,7 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         web.allowsBackForwardNavigationGestures = false
         web.allowsMagnification = false
         web.navigationDelegate = self
+        web.uiDelegate = self
         // Fill the entire window, including the transparent titlebar, even
         // when AppKit recalculates the layout during launch or a resize.
         content.addSubview(web)
@@ -240,6 +255,7 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame else { return }
+        if message.name == "screenAwake" { displayAwake(message.body as? Bool == true); return }
         if message.name == "appearance" {
             guard let name = message.body as? String, let choice = AppearanceMode(rawValue:name) else { return }
             updateAppearance(mode:choice)
@@ -272,10 +288,12 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         decisionHandler(.allow)
     }
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        displayAwake(false)
         // A system change can race a new document after its start scripts were selected.
         publishAppearance()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        displayAwake(false)
         webView.loadFileURL(home, allowingReadAccessTo:site)
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

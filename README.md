@@ -2,7 +2,7 @@
 
 在六线谱上点一个音，视频就跳到演奏这一音的位置。放慢速度看右手怎么拨弦，同时在指板上看清左手已经按好的和弦。
 
-**[下载 macOS 版 v2.0.0](https://github.com/john2-ui/GuitarAnalyze/releases/download/v2.0.0/GuitarAnalyze-v2.0.0-macOS-arm64.zip)**　·　[查看版本与校验文件](https://github.com/john2-ui/GuitarAnalyze/releases/latest)　·　[练习指南](docs/PRACTICE.md)　·　[加歌与校谱](docs/DEVELOPMENT.md)
+**[下载 macOS 版 v2.1.0](https://github.com/john2-ui/GuitarAnalyze/releases/download/v2.1.0/GuitarAnalyze-v2.1.0-macOS-arm64.zip)**　·　[查看版本与校验文件](https://github.com/john2-ui/GuitarAnalyze/releases/latest)　·　[练习指南](docs/PRACTICE.md)　·　[加歌与校谱](docs/DEVELOPMENT.md)
 
 适用于 Apple 芯片 Mac，macOS 13 及以上。解压后打开 **弦拍.app**。三首演奏视频、同步六线谱和合成音均已内置，练习时无需联网。应用使用本机临时签名，未经 Apple 公证，macOS 可能限制首次打开。也可以在本机从源码构建。
 

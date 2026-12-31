@@ -162,7 +162,7 @@ window.Workbench = api => {
   }
   function begin(items,repeat=false){
     if(!items.length)return;
-    close();stopQueue();api.endLesson();api.pause();
+    close();lab.training?.stop();stopQueue();api.endLesson();api.pause();
     queue={items,repeat,i:0,old:api.snapshot()};
     playItem(0);
   }
@@ -180,7 +180,7 @@ window.Workbench = api => {
     const old=queue.old;queue=null;api.pause();api.restore(old);strip();
   }
   function strip(){
-    bar.replaceChildren();bar.hidden=!focus&&!queue;
+    bar.replaceChildren();bar.hidden=!focus&&!queue&&!lab.training?.active;lab.training?.strip(bar);
     if(focus)button(bar,'unfocus','退出专注',()=>setFocus(false));
     if(queue){
       text(bar,(queue.i+1)+' / '+queue.items.length+'　'+fmtQ(queue.items[queue.i].q));
@@ -250,7 +250,7 @@ window.Workbench = api => {
   register('skills','技巧库',skills);register('moves','换把训练',moves);register('focus','专注与难度',focusPage);register('book','错题与批注',book);
   const lab={api,dlg,body,register,row,select,check,text,button,state,persist,open,close,begin,saveSpot,decorate,strip,
     get focus(){return focus;},get queued(){return !!queue;},get original(){return queue?.old;},
-    round(){if(!queue)return false;playItem(queue.i+(queue.repeat?0:1));return true;},
+    round(){lab.training?.next();if(!queue)return false;playItem(queue.i+(queue.repeat?0:1));return true;},
     cancel(){stopQueue();},
     focusRows(rows){
       if(!focus)return rows;
@@ -266,5 +266,6 @@ window.Workbench = api => {
     },
     outside(t){if(focus&&api.loop&&(t<time(api.loop[0])-.02||t>=time(api.loop[1])))setFocus(false);}
   };
+  window.setupTraining(lab);
   return lab;
 };
