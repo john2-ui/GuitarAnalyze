@@ -30,7 +30,7 @@ window.Workbench = api => {
   function clear(){clean?.();clean=null;body.replaceChildren();}
   function open(id=tab||'skills'){
     if(!pages.has(id))return;
-    api.closePop();api.pause();clear();tab=id;
+    api.closePop();api.pause();clear();tab=id;dlg.classList.toggle('largeLab',id==='import');
     $('labSong').textContent=api.title;
     for(const b of tabs.children)b.classList.toggle('hot',b.id==='tool-'+id);
     if(!dlg.open)dlg.showModal();
@@ -268,5 +268,6 @@ window.Workbench = api => {
   };
   window.setupTraining(lab);
   window.setupTakes(lab);
+  window.setupImport(lab);
   return lab;
 };

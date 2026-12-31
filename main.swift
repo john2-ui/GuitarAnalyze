@@ -122,6 +122,16 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         guard frame.isMainFrame, webView.url?.standardizedFileURL.path == home.standardizedFileURL.path, webView.url?.isFileURL == true else { decisionHandler(.deny); return }
         decisionHandler(.prompt)
     }
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        guard frame.isMainFrame, webView.url?.standardizedFileURL.path == home.standardizedFileURL.path, webView.url?.isFileURL == true else { completionHandler(nil);return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.beginSheetModal(for:window) { response in
+            completionHandler(response == .OK ? panel.urls : nil)
+        }
+    }
     private var mode = AppearanceMode.load()
     private var systemDark = false
     private var appearanceObservation: NSKeyValueObservation?
@@ -452,7 +462,14 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
                     }
                 }
             }
-            webView.callAsyncJavaScript(source, arguments:[:], in:nil, in:.page) { result in
+            var testArgs: [String:Any] = [:]
+            if script == "import.js", let path = env["TEST_GP"], path.hasSuffix(".gp"),
+               let data = try? Data(contentsOf:URL(fileURLWithPath:path)), data.count < 16000000 {
+                testArgs["gpData"] = data.base64EncodedString()
+                if let movie = Bundle.main.url(forResource:"merry", withExtension:"mp4", subdirectory:"site"),
+                   let bytes = try? Data(contentsOf:movie) { testArgs["videoData"] = bytes.base64EncodedString() }
+            }
+            webView.callAsyncJavaScript(source, arguments:testArgs, in:nil, in:.page) { result in
                 self.verifyTitlebar()
                 switch result {
                 case .failure(let error): self.fail("\(error as NSError)")

@@ -50,3 +50,16 @@
 .dualWave canvas{width:calc(100% - 52px);cursor:crosshair}
 .dualWave:after{content:'';position:absolute;inset:0 auto 0 calc(52px + (100% - 52px) * var(--fraction,0));width:2px;background:#fff;pointer-events:none}
 #lab #takeTime{width:100%;padding:0;accent-color:var(--blue)}
+#lab.largeLab{width:min(1460px,95vw);height:90vh}
+.dropFiles{padding:22px 16px;border:2px dashed var(--edge);border-radius:14px;margin:12px 0}.dropFiles.over{border-color:var(--blue)}
+.songGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:22px}
+.songGrid>div{min-width:0}.localFilm{background:#122136;display:block;border-radius:11px;width:100%;aspect-ratio:16/9}
+#lab .movieTime{width:100%;margin:9px 0;padding:0}.songGrid .labTitle{font-size:14px}
+.importScore{height:clamp(290px,55vh,630px);overflow:auto;overscroll-behavior:contain}
+.importMeasure{border-top:1px solid var(--edge)}.importTab{display:flex;overflow-x:auto;position:relative}
+#lab .importTab button{display:flex;flex-direction:column;min-width:31px;flex:1;background:transparent;color:var(--ink);padding:5px 0;gap:0}
+#lab .importTab button.selected{box-shadow:inset 0 3px var(--blue)}
+#lab .importTab button.current,#lab .importTab button:hover{background:var(--pale);color:var(--blue)}
+.importTab span{display:grid;width:100%;place-items:center;height:19px;background:linear-gradient(var(--sub),var(--sub)) center/100% 1px no-repeat}
+.importTab span b{padding:0 3px;font-size:15px;background:var(--bg)}.importTab small{font-variant-numeric:tabular-nums;color:var(--sub)}
+#importStatus{white-space:normal;overflow-wrap:anywhere}.dropFiles input{max-width:100%}
