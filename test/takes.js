@@ -21,7 +21,8 @@ document.querySelectorAll('.takeVideos video').forEach(v=>v.volume=0);click('hea
 ok(+$('takeTime').value>0,'playback '+$('takeStatus').textContent);
 click('hearMine');click('markTake');ok($('takeStatus').textContent.includes('错题本'),'mark');
 click('tool-report');click('tool-takes');await until(()=>$('take-'+a[0].id));click('take-'+a[0].id);await until(()=>$('removeTake'));await wait(280);
-ok(!$('labBody').textContent.includes('解码录音波形'),'decode');
+ok(!$('labBody').textContent.includes('解码录音波形'),'decode');await until(()=>$('analysisTitle'));
+ok(a[0].targets.length>0,'expected notes');
 click('removeTake');click('removeTake');await wait(350);
 ok((await practiceStore.list('take')).length===0,'delete');
 click('recordTake');await wait(120);click('labClose');await wait(100);

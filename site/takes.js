@@ -60,7 +60,7 @@ window.setupTakes=lab=>{
     const status=text(area,'','labTitle');status.id='takeStatus';
     const videos=node('div','takeVideos',area),ref=node('video','',videos),mine=node('video','',videos);
     for(const el of [ref,mine]){el.playsInline=true;el.muted=true;el.disablePictureInPicture=true;}
-    ref.src=v.src;ref.currentTime=start;ref.playbackRate=speed;
+    ref.volume=mine.volume=api.cfg.master/100;ref.src=v.src;ref.currentTime=start;ref.playbackRate=speed;
     const control=row(area),meters=node('div','dualWave',area),waves=['原声','自己'].map(t=>{
       const box=node('div','',meters);text(box,t);const c=node('canvas','',box);c.dataset.label=t;return c;
     });
@@ -130,6 +130,7 @@ window.setupTakes=lab=>{
           const blob=new Blob(pieces,{type:pieces[0].type||rec.mimeType});
           const meta={id:crypto.randomUUID(),kind:'take',date:Date.now(),song,a,b,speed,start,length:run,camera,type:blob.type,offset:0};
           try{
+            meta.targets=lab.feedback.targets(meta);
             const bytes=await blob.arrayBuffer();await db.put(meta,bytes);
             if(!cleaned){await load(meta);refresh();}
           }catch{if(!cleaned)fail('未能保存，请检查本机可用空间。');}
@@ -201,14 +202,14 @@ window.setupTakes=lab=>{
         scrub.oninput=()=>seek(length*scrub.value/1000);
         for(const wave of waves)wave.onclick=e=>seek(length*e.offsetX/wave.clientWidth);
         text(extra,'上下波形按同一音量刻度绘制，竖线为当前拍位。设备增益会影响响度。可修正开头录入延迟。');
-        const r=row(extra),shift=select(r,'takeShift','录音提前',Array.from({length:21},(_,i)=>[i*.025,(i*25)+' ms']),m.offset,async x=>{
+        const r=row(extra);select(r,'takeShift','录音提前',Array.from({length:21},(_,i)=>[i*.025,(i*25)+' ms']),m.offset,async x=>{
           m.offset=+x;seek(at);paint();try{await db.put(m);}catch{status.textContent='延迟仅本次应用';}
         });
         const del=button(r,'removeTake','删除本条',()=>{if(del.dataset.ok){pause();db.remove(m.id).then(()=>open('takes')).catch(()=>{status.textContent='删除失败';});}else{del.dataset.ok='1';del.textContent='确认永久删除';}});
         let decoded;
         function paint(){
           plot(waves[1],self.slice(Math.round(m.offset*100)),length);
-          if(decoded)lab.feedback?.review({meta:m,decoded,raw,seek,result});
+          if(decoded)lab.feedback.review({meta:m,decoded,raw,seek:t=>{seek(t);play();},result});
         }
         self=[];
         try{

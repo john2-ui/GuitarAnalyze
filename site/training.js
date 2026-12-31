@@ -166,7 +166,7 @@ window.setupTraining=lab=>{
   }
   const actions={play:'播放 / 暂停',loop:'循环',previous:'上一小节',next:'下一小节',back:'上一片段',ahead:'下一片段',metro:'节拍器'};
   function pedal(e){
-    if(e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||e.target.closest?.('input,textarea,select,[contenteditable]'))return false;
+    if(!e.code||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||e.target.closest?.('input,textarea,select,[contenteditable]'))return false;
     const cmd=Object.keys(actions).find(k=>pref.keys[k]===e.code);
     if(!cmd)return false;
     e.preventDefault();if(e.repeat)return true;

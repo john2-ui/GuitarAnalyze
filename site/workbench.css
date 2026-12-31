@@ -63,3 +63,13 @@
 .importTab span{display:grid;width:100%;place-items:center;height:19px;background:linear-gradient(var(--sub),var(--sub)) center/100% 1px no-repeat}
 .importTab span b{padding:0 3px;font-size:15px;background:var(--bg)}.importTab small{font-variant-numeric:tabular-nums;color:var(--sub)}
 #importStatus{white-space:normal;overflow-wrap:anywhere}.dropFiles input{max-width:100%}
+.liveCard,.measureStat{padding:12px 14px;background:var(--pale);border-radius:10px}
+.liveCard p,.measureStat p{margin:2px 0}.liveCard .labTitle,.measureStat .labTitle{color:var(--blue);font-variant-numeric:tabular-nums}
+.measureStat{flex:1 1 105px}.measureStat p:first-child{font-size:12px}.liveCard{margin:9px 0}
+#analysisStats{align-items:stretch}
+#moviebar #expand{margin-right:0}
+#boardWrap:has(#handGuide:not([hidden])) #readout{padding-top:4px;height:30px}
+@media(max-height:780px){#boardWrap:has(#handGuide:not([hidden])) #readout{padding-top:1px;height:26px}}
+@media(min-width:960px){
+  body:not(.compactVideo) #screen:not(.big){max-width:var(--fit-video,100%)}
+}

@@ -3440,6 +3440,17 @@
     setLoop(a,b){loop=[a,b];looping=true;rounds=0;renderLoop();}
   };
   lab=window.Workbench(practiceAPI);
+  // Wide, short windows still need room for the full fingering panel.
+  const fitStudio=new ResizeObserver(()=>{
+    if(view.compact||innerWidth<960)return;
+    const studio=$('studio'),tools=$('moviebar'),panel=$('boardWrap');
+    const spacing=getComputedStyle(studio);
+    const available=studio.clientHeight-parseFloat(spacing.paddingTop)-parseFloat(spacing.paddingBottom)
+      -tools.offsetHeight-parseFloat(getComputedStyle(tools).marginTop)-panel.offsetHeight-2;
+    studio.style.setProperty('--fit-video',Math.floor(Math.max(144,available)*16/9)+'px');
+    camera.render(true);
+  });
+  for(const id of ['studio','boardWrap','moviebar'])fitStudio.observe($(id));
   revisionLabel();
   makeOverrides();
   mix();

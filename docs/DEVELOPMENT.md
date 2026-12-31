@@ -4,7 +4,7 @@
 
 以下是为新曲校时、修谱和检查指法的工作流程。除素材分析示例外，命令均在仓库根目录执行。
 
-**先听原声确定弹了什么，再看两只手怎么弹。** 同一个音可以在不同弦上弹出，左手已经放好的手指也可能整小节都没有被拨到。请分开维护谱面位置、实际发声、左手手型和右手动作。软件读取随应用打包的离线数据，目前加歌需要准备数据和重新构建。
+**先听原声确定弹了什么，再看两只手怎么弹。** 同一个音可以在不同弦上弹出，左手已经放好的手指也可能整小节都没有被拨到。请分开维护谱面位置、实际发声、左手手型和右手动作。新增内置精校曲需要准备数据并重新构建。个人曲目可在「练习工具 → 导入与曲库」直接加入，使用独立播放器。
 
 ## 先用第一小节检查理解
 
@@ -193,3 +193,22 @@ TEST_SONG=hotel ./test.sh site test/resume.js
 TEST_SONG=merry ./test.sh site test/practice.js
 TEST_SONG=canon ./test.sh site test/lessons.js
 ```
+
+## 练习工具的回归测试
+
+在独立的测试构建中使用非持久化 WebKit 存储。测试会用合成音频流和画布代替麦克风与摄像头。不要使用正式用户数据做清空测试。
+
+```sh
+XIANPAI_TEST_BUILD=1 ./build.sh site test/Test.app
+for song in canon hotel merry
+do
+  for file in workbench.js training.js takes.js feedback.js
+  do
+    TEST_FRESH=1 TEST_SONG="$song" TEST_SCRIPT="$file" test/Test.app/Contents/MacOS/Xianpai || exit 1
+  done
+done
+```
+
+- 给 feedback.js 增加 TEST_SOURCE=1 可在内存中读取内置原声，核对前 96 个四分音符。记录对齐数量、节奏偏差、能可靠判断的单音数、匹配数量及拍弦检测结果。这个测试与谱面共用时间参照，只检查回归，不能作为麦克风识别准确率。
+- 单独运行 import.js 时，设置 TEST_GP 为本地原版 Merry-Go-Round.gp 路径。核对文件校验值、224 小节、相对品位、7/8 拍及视频落点。通用导入按默认调弦和拍号参数复核，多轨要先选中吉他声部。勿把这份谱的夹三品规则用到其他同名文件。
+- 检查练习结束时恢复混音、镜头与循环，暂停时释放常亮状态。实机需另测首次授权、拒绝权限、输入设备断开、耳机延迟及脚踏板映射。录音文件与导入曲库只进 WebKit 本地数据库，不加入构建产物。

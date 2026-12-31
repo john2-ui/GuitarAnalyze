@@ -1,6 +1,6 @@
 'use strict';
 window.Workbench = api => {
-  const {song,$,v,controls,clip,fmtQ,clock,here,fingers,time,toast,node,stats,cfg,save}=api;
+  const {song,$,clip,fmtQ,clock,here,fingers,time,toast,node}=api;
   const dlg=$('lab'),body=$('labBody'), tabs=$('labTabs'),bar=$('practiceStrip');
   const key='xp.lab.'+song;
   let state={notes:{},star:{},heat:false};
@@ -171,7 +171,7 @@ window.Workbench = api => {
     if(i>=queue.items.length){stopQueue();toast('这组练习已完成');return;}
     queue.i=Math.max(0,i);const e=queue.items[queue.i];
     const [a,b]=queue.settings.range||span(e);
-    api.pause();api.camera(api.picks(e).includes('x')?'right':'both');
+    api.pause();api.camera(queue.settings.camera||(api.picks(e).includes('x')?'right':'both'));
     api.setLoop(a,b);api.rate(queue.settings.speed||.5);api.seek(a);api.play();
     strip();
   }
@@ -243,19 +243,19 @@ window.Workbench = api => {
       button(r,'freezeMove','暂停动画',ev=>{const svg=board.firstChild;if(svg.animationsPaused()){svg.unpauseAnimations();ev.currentTarget.textContent='暂停动画';}else{svg.pauseAnimations();ev.currentTarget.textContent='继续动画';}});
       button(r,'prevMove','上一音',()=>{i--;show();}).disabled=i===0;
       button(r,'nextMove','下一次换指',()=>{i=j;show();});
-      button(r,'watchMove','慢练这次换指',()=>{begin([from],true);api.pause();api.camera('left');api.setLoop(from.q,api.after(to.q));api.seek(from.q);api.play();},true);
+      button(r,'watchMove','慢练这次换指',()=>begin([from],true,{camera:'left',range:[from.q,api.after(to.q)]}),true);
     }
     show();
   }
   register('skills','技巧库',skills);register('moves','换把训练',moves);register('focus','专注与难度',focusPage);register('book','错题与批注',book);
   const lab={api,dlg,body,register,row,select,check,text,button,state,persist,open,close,begin,saveSpot,decorate,strip,
     get focus(){return focus;},get queued(){return !!queue;},get original(){return queue?.old;},
-    round(){lab.training?.next();if(!queue)return false;playItem(queue.i+(queue.repeat?0:1));return true;},
+    round(){lab.training?.next();if(!queue)return false;api.stats.laps++;playItem(queue.i+(queue.repeat?0:1));return true;},
     cancel(){stopQueue();},
     focusRows(rows){
       if(!focus)return rows;
       const l=api.loop;
-      if(!l){focus=false;strip();return rows;}
+      if(!l){focus=false;document.body.classList.remove('focused');strip();return rows;}
       return api.bars.map(b=>[b]);
     },
     filter(){
@@ -269,5 +269,6 @@ window.Workbench = api => {
   window.setupTraining(lab);
   window.setupTakes(lab);
   window.setupImport(lab);
+  window.setupFeedback(lab);
   return lab;
 };

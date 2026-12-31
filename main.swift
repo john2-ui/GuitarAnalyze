@@ -198,7 +198,8 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
             controller.addUserScript(WKUserScript(source:"for(const k of Object.keys(localStorage)) if(k.startsWith('xianpai.')) localStorage.removeItem(k);",injectionTime:.atDocumentStart,forMainFrameOnly:true))
         }
         let choices = ["canon":"localStorage.setItem('xianpai.lastSong','canon')","hotel":"localStorage.setItem('xianpai.lastSong','hotel')","merry":"localStorage.setItem('xianpai.lastSong','merry')"]
-        if let id = ProcessInfo.processInfo.environment["TEST_SONG"], let code=choices[id] {
+        if let id = ProcessInfo.processInfo.environment["TEST_SONG"], let code=choices[id],
+           !["triple.js","switch.js"].contains(URL(fileURLWithPath:ProcessInfo.processInfo.environment["TEST_SCRIPT"] ?? "").lastPathComponent) {
             controller.addUserScript(WKUserScript(source:code, injectionTime:.atDocumentStart, forMainFrameOnly:true))
         }
         let logErrors = """
@@ -469,6 +470,10 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
                 if let movie = Bundle.main.url(forResource:"merry", withExtension:"mp4", subdirectory:"site"),
                    let bytes = try? Data(contentsOf:movie) { testArgs["videoData"] = bytes.base64EncodedString() }
             }
+            if script == "feedback.js", env["TEST_SOURCE"] == "1",
+               let key = env["TEST_SONG"], let file = ["merry":"merry","canon":"film","hotel":"hotel"][key],
+               let movie = Bundle.main.url(forResource:file, withExtension:"mp4", subdirectory:"site"),
+               let bytes = try? Data(contentsOf:movie) { testArgs["originalData"] = bytes.base64EncodedString() }
             webView.callAsyncJavaScript(source, arguments:testArgs, in:nil, in:.page) { result in
                 self.verifyTitlebar()
                 switch result {
