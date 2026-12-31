@@ -69,7 +69,7 @@
   }
   const settingsKey = 'xianpai.' + song + '.practice.v1';
   const viewKey = 'xianpai.studyView.v1';
-  const view = { compact: false, melody: false, numbered: false };
+  const view = { compact: false, melody: false, numbered: false, chords: false };
   try {
     const stored = JSON.parse(localStorage.getItem(viewKey) || '{}');
     for (const k of Object.keys(view)) view[k] = stored?.[k] === true;
@@ -791,6 +791,60 @@
   const marked = new Map();
   const melodyLabels = new Map();
   let tune, activeMelody;
+  let activeChord;
+  function updateChordControl() {
+    act('chordMode', view.chords);
+    const title = view.chords ? '隐藏和弦  C' : '显示和弦走向（推定）  C';
+    $('chordMode').title = title;
+    $('chordMode').setAttribute('aria-label',title);
+  }
+  $('chordMode').onclick = () => {
+    view.chords = !view.chords;
+    saveView();
+    updateChordControl();
+    layout();
+  };
+  const chordAt = (b, local) => {
+    if (!view.chords) return null;
+    const chords = b.chords;
+    const chord = chords[indexAt(chords, local + 1e-6, c => c.local)];
+    return chord && chord.local <= local + 1e-6 ? chord : null;
+  };
+  function chordRow(row, avail, sum) {
+    const ends = [];
+    let left = 0;
+    const size = clip(Math.round(13 * cfg.zoom / 100), 12, 16);
+    for (const b of row) {
+      b.chords = view.chords ? window.Chords.forBar(song, b) : [];
+      const width = avail * b.w / sum;
+      for (const chord of b.chords) {
+        const x = lerp(b.coords,chord.local);
+        const half = Math.min(width / 2, size * 0.39 * chord.name.length + 6);
+        // Keep text inside its bar and stagger close changes on narrow staves.
+        const center = clip(x * width,half,width - half);
+        let lane = 0;
+        while (ends[lane] > left + center - half) lane++;
+        ends[lane] = left + center + half + 3;
+        Object.assign(chord,{ x:center / width, size, top:29 + lane * (size + 9) });
+      }
+      left += width;
+    }
+    return ends.length ? ends.length * (size + 9) + 3 : 0;
+  }
+  function printChords(b) {
+    for (const chord of b.chords) {
+      const label = node('span','chordLabel',b.el);
+      label.dataset.beat = chord.beat;
+      label.style.cssText = 'left:' + chord.x * 100 + '%;top:' + chord.top + 'px;font-size:' + chord.size + 'px';
+      label.textContent = chord.name;
+      const caption = chord.name + ' · 构成音 ' + chord.tones.map(t => t.name).join('  ') +
+        (chord.bass ? ' · 低音 ' + chord.bass : '') + (merry ? ' · 夹 3 品，按 ' + chord.shape + ' 指型' : '') +
+        ' · 第 ' + b.n + ' 小节第 ' + chord.beat + ' 拍 · 推定和声';
+      label.title = caption;
+      label.setAttribute('aria-label',caption);
+      chord.el = label;
+    }
+  }
   function updateMelodyControl() {
     act('melody', view.melody);
     const reference = window.Melody.reference(song, currentBar?.n || 1);
@@ -808,7 +862,7 @@
   $('melody').onclick = () => setMelody(!view.melody);
   // Keep note labels on their onset. Use another lane when adjacent labels
   // would collide, even in the original PDF's dense tremolo systems.
-  function melodyRow(row, avail, sum) {
+  function melodyRow(row, avail, sum, chordHeight) {
     if (!view.melody) return 0;
     const ends = [];
     let offset = 0;
@@ -824,7 +878,7 @@
         let lane = 0;
         while (ends[lane] > x - width / 2) lane++;
         ends[lane] = x + width / 2;
-        b.melody.push({note, size, top:29 + lane * height + height / 2});
+        b.melody.push({note, size, top:29 + chordHeight + lane * height + height / 2});
       }
       offset += b.w;
     }
@@ -848,8 +902,10 @@
       const octave = !note.octave ? '' : (note.octave > 0 ? '高' : '低') + Math.abs(note.octave) + '个八度';
       const caption = note.name + ' · ' + ref + ' · ' + note.degree + octave + ' · ' +
         (note.s + 1) + '弦' + note.fret + '品' + (merry ? '（夹 3 品）' : '') + ' · 推定旋律';
-      label.title = caption;
-      label.setAttribute('aria-label',caption);
+      const chord = chordAt(b,note.tick / 960 - b.start);
+      label.title = caption + (chord ? ' · ' + chord.name +
+        (chord.tones.some(t => t.pc === note.midi % 12) ? ' 和弦内音' : ' 和弦外音') : '');
+      label.setAttribute('aria-label',label.title);
       melodyLabels.set(note.tick,label);
     }
   }
@@ -970,6 +1026,7 @@
     marked.clear();
     melodyLabels.clear();
     activeMelody = null;
+    activeChord = null;
     if (!view.melody) tune = null;
     else tune ??= window.Melody.plan(song, events, fingers, pitch, piece.links);
     for (const row of rows) {
@@ -983,7 +1040,8 @@
         r.style.maxWidth = Math.min(avail, Math.round(sum * unit * 1.12)) + 'px';
       const tall = engrave || row.some((b) => b.n >= 18 && b.n <= 184),
         h = unit * 456,
-        extra = melodyRow(row, avail, sum),
+        chordHeight = chordRow(row,avail,sum),
+        extra = chordHeight + melodyRow(row, avail, sum, chordHeight),
         off = (engrave ? 28 : 22) + extra,
         rowH = Math.round(off + h * (tall ? 0.98 : 0.75) + 10);
       r.style.height = rowH + 'px';
@@ -1024,6 +1082,7 @@
         }
         if (engrave) printHotel(b, h, off, (avail * b.w) / sum);
         else addEdits(b, h, off);
+        if (view.chords) printChords(b);
         if (view.melody) printMelody(b);
       }
     }
@@ -1104,6 +1163,8 @@
     let q = b.grid.reduce((a, c) =>
       Math.abs(lerp(b.coords, c) - x) < Math.abs(lerp(b.coords, a) - x) ? c : a,
     );
+    const hit = ev.target.closest('.chordLabel');
+    if (hit && !edge && el.contains(hit)) q = (+hit.dataset.beat - 1) * b.unit;
     if (edge && x > 0.99) q = b.grid.at(-1);
     return { b, q: q + b.start, x: lerp(b.coords, q), label: ev.target.closest('.mLabel') !== null };
   }
@@ -1534,6 +1595,14 @@
       checkBack();
     }
     cursor.style.left = lerp(b.coords, local) * 100 + '%';
+    if (view.chords) {
+      const next = chordAt(b,local);
+      if (activeChord !== next) {
+        activeChord?.el.classList.remove('sounding');
+        next?.el.classList.add('sounding');
+        activeChord = next;
+      }
+    }
     if (lastBeat !== beat || force || changed) {
       const bpm = ((60 * b.beats) / (time(b.end) - time(b.start))) * cfg.speed;
       $('posText').textContent =
@@ -2354,6 +2423,7 @@
         ['后退 / 前进 10 秒', 'J　K'],
         ['收起 / 显示视频', 'V'],
         ['显示 / 隐藏旋律音', 'T'],
+        ['显示 / 隐藏和弦', 'C'],
         ['上一音 / 下一音', '[　]'],
         ['减速 / 加速', '−　+'],
         ['循环 / 节拍器', 'L　M'],
@@ -2363,6 +2433,7 @@
       ];
       box(
         '练习指南',
+        small('按 C 显示推定和弦，按 T 对照旋律。点击和弦名可跳到换和弦的位置，悬停查看构成音。和弦按实音标注，变调夹指型见提示。') +
         small(
           '点击谱上的数字或拍位看对应画面。拖选音符即可循环，从小节号拖动可按整小节选取。拖动谱面或波形的蓝色手柄调整首尾，松手后恢复原来的播放状态，拖动中按 Esc 可取消。',
         ) +
@@ -2874,6 +2945,7 @@
       k: () => skipSeconds(10),
       v: () => videoMode(!view.compact),
       t: () => setMelody(!view.melody),
+      c: () => $('chordMode').click(),
       ',': () => stepFrame(-1),
       '.': () => stepFrame(1),
       arrowleft: () => seekQ(e.shiftKey ? neighboringBar(-1) : neighboringBeat(-1)),
@@ -2899,6 +2971,7 @@
   rate(cfg.speed);
   act('follow', cfg.auto);
   updateMelodyControl();
+  updateChordControl();
   if (view.compact) videoMode(true);
   new ResizeObserver(() => {
     layout();
