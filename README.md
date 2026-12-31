@@ -2,7 +2,7 @@
 
 在六线谱上点一个音，视频就跳到演奏这一音的位置。放慢速度看右手怎么拨弦，同时在指板上看清左手已经按好的和弦。
 
-**[下载 macOS 版 v1.6.2](https://github.com/john2-ui/GuitarAnalyze/releases/download/v1.6.2/GuitarAnalyze-v1.6.2-macOS-arm64.zip)**　·　[查看版本与校验文件](https://github.com/john2-ui/GuitarAnalyze/releases/latest)　·　[练习指南](docs/PRACTICE.md)　·　[加歌与校谱](docs/DEVELOPMENT.md)
+**[下载 macOS 版 v1.7.0](https://github.com/john2-ui/GuitarAnalyze/releases/download/v1.7.0/GuitarAnalyze-v1.7.0-macOS-arm64.zip)**　·　[查看版本与校验文件](https://github.com/john2-ui/GuitarAnalyze/releases/latest)　·　[练习指南](docs/PRACTICE.md)　·　[加歌与校谱](docs/DEVELOPMENT.md)
 
 适用于 Apple 芯片 Mac，macOS 13 及以上。解压后打开 **弦拍.app**。三首演奏视频、同步六线谱和合成音均已内置，练习时无需联网。应用使用本机临时签名，未经 Apple 公证，macOS 可能限制首次打开。也可以在本机从源码构建。
 
@@ -13,6 +13,8 @@
 1. 点击左上角曲名，选择 **Hotel California**。按 `G` 跳到第 1 小节，点四弦上的第一个 **9**。
 2. 指板亮色标出当前拨响的四弦 9 品，浅色保留食指横按与五弦上的无名指。按 `]` 前进一个音，观察手型怎样保持。
 3. 在谱面拖选范围开始循环，拖动谱面或底部波形两端的蓝色手柄调整范围，调到 **0.5×**。用空格播放或暂停，按 `,` 和 `.` 逐帧查看动作。
+
+4. 按 **V** 收起视频，把六线谱铺满窗口宽度。按 **T** 显示旋律音，再点右侧小箭头切换首调简谱。按 **J** 或 **K** 后退或前进 10 秒。
 
 ## 曲目与功能
 

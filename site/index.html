@@ -23,6 +23,7 @@
     <script src="grip-data.js" defer></script>
     <script src="grips.js" defer></script>
     <script src="left-hand.js" defer></script>
+    <script src="melody.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -100,17 +101,18 @@
           <button id="screenPlay" title="播放或暂停  空格"><i data-i="Play"></i></button>
           <button id="leave" title="退出大画面  Esc"><i data-i="Minimize2"></i></button>
           <div id="bigTools">
-            <button id="bigPrev" title="上一帧"><i data-i="StepBack"></i></button>
+            <button id="bigPrev" class="skip10" title="后退 10 秒  J"><i data-i="RotateCcw"></i>10</button>
             <span id="bigTime"></span>
-            <button id="bigNext" title="下一帧"><i data-i="StepForward"></i></button>
+            <button id="bigNext" class="skip10" title="前进 10 秒  K">10<i data-i="RotateCcw"></i></button>
             <button id="bigZoom" title="切换画面放大倍数"><i data-i="ZoomIn"></i></button>
           </div>
         </div>
         <div id="moviebar">
-          <button id="prevFrame" title="上一帧  ,"><i data-i="StepBack"></i></button>
+          <button id="rewind10" class="skip10" title="后退 10 秒  J"><i data-i="RotateCcw"></i>10s</button>
           <span id="precise" title="视频时间，精确到毫秒">00:00.000</span>
-          <button id="nextFrame" title="下一帧  ."><i data-i="StepForward"></i></button>
+          <button id="forward10" class="skip10" title="前进 10 秒  K">10s<i data-i="RotateCcw"></i></button>
           <div class="flex"></div>
+          <button id="hideVideo" title="收起视频，保留原声和指板  V"><i data-i="ChevronUp"></i>收起视频</button>
           <button id="magnify" title="放大后可拖动画面">
             <i data-i="ZoomIn"></i>
             <span>放大</span>
@@ -161,6 +163,11 @@
             <i data-i="ChevronDown"></i>
           </button>
           <div class="flex"></div>
+          <button id="showVideo" title="显示视频  V"><i data-i="ChevronDown"></i>显示视频</button>
+          <div class="melodyTools">
+            <button id="melody" aria-pressed="false" title="显示推定的主旋律音  T"><i data-i="Music2"></i><span>旋律音</span></button>
+            <button id="melodyOptions" data-open="notation" title="选择音名或首调简谱" aria-expanded="false" aria-controls="pop"><i data-i="ChevronDown"></i></button>
+          </div>
           <button id="revision" data-open="revision" title="在修订谱和原谱之间切换">
             <span>修订谱</span>
             <i data-i="ChevronDown"></i>

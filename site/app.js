@@ -68,6 +68,16 @@
     return n;
   }
   const settingsKey = 'xianpai.' + song + '.practice.v1';
+  const viewKey = 'xianpai.studyView.v1';
+  const view = { compact: false, melody: false, numbered: false };
+  try {
+    const stored = JSON.parse(localStorage.getItem(viewKey) || '{}');
+    for (const k of Object.keys(view)) view[k] = stored?.[k] === true;
+  } catch {}
+  function saveView() {
+    try { localStorage.setItem(viewKey, JSON.stringify(view)); }
+    catch { toast('本次显示设置仅在当前窗口生效'); }
+  }
   const revisions = engrave ? {} : window.REVISIONS;
   let cfg = {
     review: true,
@@ -596,6 +606,14 @@
     if (grip) for (const a of grip.extra) if (!active[a.s]) active[a.s] = a;
     const key = JSON.stringify(active) + '/' + e.tick + '/' + rest + '/' + grip?.at;
     if (lastBoard === key && !force) return;
+    if (view.melody) {
+      const current = rest || sustain ? null : melodyLabels.get(e.tick);
+      if (current !== activeMelody) {
+        activeMelody?.classList.remove('sounding');
+        current?.classList.add('sounding');
+        activeMelody = current;
+      }
+    }
     if (engrave || cfg.review) highlightHotel(rest || sustain ? -1 : e.tick);
     lastBoard = key;
     if (rest) {
@@ -771,6 +789,70 @@
     $('board').innerHTML = svg + '</svg>';
   }
   const marked = new Map();
+  const melodyLabels = new Map();
+  let tune, activeMelody;
+  function updateMelodyControl() {
+    act('melody', view.melody);
+    const reference = window.Melody.reference(song, currentBar?.n || 1);
+    $('melody').querySelector('span').textContent = view.melody && view.numbered ? '简谱 ' + reference : '旋律音';
+    $('melody').title = view.melody ? '隐藏旋律音  T' : '显示推定的主旋律音  T';
+    $('melody').setAttribute('aria-label', $('melody').title);
+  }
+  function setMelody(visible, numbered = view.numbered) {
+    view.melody = visible;
+    view.numbered = numbered;
+    saveView();
+    updateMelodyControl();
+    layout();
+  }
+  $('melody').onclick = () => setMelody(!view.melody);
+  // Keep note labels on their onset. Use another lane when adjacent labels
+  // would collide, even in the original PDF's dense tremolo systems.
+  function melodyRow(row, avail, sum) {
+    if (!view.melody) return 0;
+    const ends = [];
+    let offset = 0;
+    const size = clip(Math.round(12 * cfg.zoom / 100), 11, 15);
+    const height = size + (view.numbered ? 16 : 6);
+    for (const b of row) {
+      b.melody = [];
+      for (const [tick] of b.notes) {
+        const note = tune.get(tick);
+        if (!note) continue;
+        const x = (offset + note.x * b.w) * avail / sum;
+        const width = size * (view.numbered ? 1.55 : note.name.length === 2 ? 1.8 : 2.32) + 3;
+        let lane = 0;
+        while (ends[lane] > x - width / 2) lane++;
+        ends[lane] = x + width / 2;
+        b.melody.push({note, size, top:29 + lane * height + height / 2});
+      }
+      offset += b.w;
+    }
+    return ends.length ? ends.length * height + 9 : 0;
+  }
+  function printMelody(b) {
+    const ref = window.Melody.reference(song,b.n);
+    if (view.numbered && (b.n === 1 || ref !== window.Melody.reference(song,b.n - 1))) {
+      node('span', 'keyChange', b.el.querySelector('.mLabel')).textContent = ref;
+    }
+    for (const { note, size, top } of b.melody) {
+      const label = node('span', 'melodyNote', b.el);
+      label.style.cssText = 'left:' + note.x * 100 + '%;top:' + top + 'px;font-size:' + size + 'px';
+      label.dataset.tick = note.tick;
+      label.dataset.string = note.s + 1;
+      label.textContent = view.numbered ? note.degree : note.name;
+      if (view.numbered && note.octave) {
+        label.dataset.dots = Array(Math.abs(note.octave)).fill('•').join('\n');
+        label.classList.add(note.octave > 0 ? 'octaveUp' : 'octaveDown');
+      }
+      const octave = !note.octave ? '' : (note.octave > 0 ? '高' : '低') + Math.abs(note.octave) + '个八度';
+      const caption = note.name + ' · ' + ref + ' · ' + note.degree + octave + ' · ' +
+        (note.s + 1) + '弦' + note.fret + '品' + (merry ? '（夹 3 品）' : '') + ' · 推定旋律';
+      label.title = caption;
+      label.setAttribute('aria-label',caption);
+      melodyLabels.set(note.tick,label);
+    }
+  }
   let highlighted = -1;
   // Each string is laid out against the original engraved note centres.
   // Resize the staff, retaining the proportions of the characters.
@@ -803,6 +885,7 @@
         cell.style.cssText = 'left:' + (x / b.w) * 100 + '%;top:' + y + 'px;font-size:' + size + 'px';
         cell.dataset.string = i + 1;
         cell.dataset.tick = tick;
+        if (tune?.get(tick)?.s === i) cell.classList.add('melodyFret');
         if (canon && cfg.review && revisions[tick] && piece.oldFrets[tick]?.[i] !== fret)
           cell.classList.add('revisedNote');
         if (canon && piece.links?.[tick]?.[i] === 'n' && fret === f[i]) {
@@ -885,6 +968,10 @@
     highlighted = -1;
     lastBoard = '';
     marked.clear();
+    melodyLabels.clear();
+    activeMelody = null;
+    if (!view.melody) tune = null;
+    else tune ??= window.Melody.plan(song, events, fingers, pitch, piece.links);
     for (const row of rows) {
       const r = node('div', 'line', root),
         sum = row.reduce((s, b) => s + b.w, 0);
@@ -896,9 +983,14 @@
         r.style.maxWidth = Math.min(avail, Math.round(sum * unit * 1.12)) + 'px';
       const tall = engrave || row.some((b) => b.n >= 18 && b.n <= 184),
         h = unit * 456,
-        off = engrave ? 28 : 22,
+        extra = melodyRow(row, avail, sum),
+        off = (engrave ? 28 : 22) + extra,
         rowH = Math.round(off + h * (tall ? 0.98 : 0.75) + 10);
       r.style.height = rowH + 'px';
+      if (extra) {
+        r.classList.add('withMelody');
+        r.style.setProperty('--melody-offset', extra + 'px');
+      }
       for (let i = 0; i < 6; i++) {
         const label = node('div', 'tune', r);
         label.style.top = off + (72 + i * 42.276) * unit - 5.5 + 'px';
@@ -932,6 +1024,7 @@
         }
         if (engrave) printHotel(b, h, off, (avail * b.w) / sum);
         else addEdits(b, h, off);
+        if (view.melody) printMelody(b);
       }
     }
     lines.replaceChildren(root);
@@ -1432,6 +1525,7 @@
       currentBar?.el.classList.remove('active');
       currentBar?.el.querySelectorAll('.beatMarks span.hit').forEach((n) => n.classList.remove('hit'));
       currentBar = b;
+      if (view.melody && view.numbered) updateMelodyControl();
       if ($('beats').childElementCount !== b.num) $('beats').innerHTML = '<b></b>'.repeat(b.num);
       b.el.classList.add('active');
       b.el.append(cursor);
@@ -1641,8 +1735,24 @@
     act('metro', metro);
     silence();
   };
-  $('prevFrame').onclick = $('bigPrev').onclick = () => stepFrame(-1);
-  $('nextFrame').onclick = $('bigNext').onclick = () => stepFrame(1);
+  function skipSeconds(amount) {
+    const base = requested ?? (v.readyState ? v.currentTime : rawTime);
+    seek(base + amount);
+  }
+  $('rewind10').onclick = $('bigPrev').onclick = () => skipSeconds(-10);
+  $('forward10').onclick = $('bigNext').onclick = () => skipSeconds(10);
+  function videoMode(compact) {
+    view.compact = compact;
+    $('screen').classList.remove('big');
+    document.body.classList.toggle('compactVideo', compact);
+    $('screen').inert = compact;
+    $('screen').setAttribute('aria-hidden', String(compact));
+    saveView();
+    if (!compact) setTransform();
+    requestAnimationFrame(() => bringIntoView(false));
+  }
+  $('hideVideo').onclick = () => videoMode(true);
+  $('showVideo').onclick = () => videoMode(false);
   function magnify() {
     if (fresh) seekQ(0);
     zoom = zoom === 1 ? 1.5 : zoom === 1.5 ? 2 : zoom === 2 ? 3 : 1;
@@ -1655,6 +1765,7 @@
     if (zoom === 1.5) toast('拖动画面查看手部，再点倍率可继续放大');
   }
   function setTransform() {
+    if (view.compact) return;
     const w = v.clientWidth,
       h = v.clientHeight,
       maxX = Math.max(0, (Math.min(w, (h * 16) / 9) * zoom - w) / 2),
@@ -1665,6 +1776,7 @@
   }
   $('magnify').onclick = $('bigZoom').onclick = magnify;
   function big() {
+    if (view.compact) videoMode(false);
     $('screen').classList.toggle('big');
     setTransform();
   }
@@ -1742,6 +1854,7 @@
   let opened = '',
     opener = null;
   function closePop() {
+    if (opened === 'notation') $('melodyOptions').setAttribute('aria-expanded', 'false');
     if (opened === 'appearance') $('appearance').setAttribute('aria-expanded', 'false');
     pop.hidden = true;
     pop.replaceChildren();
@@ -1818,6 +1931,22 @@
     };
   }
   const menus = {
+    notation() {
+      $('melodyOptions').setAttribute('aria-expanded','true');
+      const ref = window.Melody.reference(song,currentBar.n);
+      box('旋律音', '<div class="notationList">' +
+        btn('noteNames', '音名 <span>如 C4、F♯4</span>') +
+        btn('noteDegrees', '首调简谱 <span>当前 ' + ref + '</span>') +
+        btn('noteOff', '关闭') + '</div>' +
+        small('点绿色标注可跳到对应音，悬停可同时看音名和简谱。主旋律与调性根据谱面乐句推定，分解和弦取上声部。' +
+          (merry ? '音名按夹 3 品后的实音显示，换调处标出新的 1。' : '') +
+          '简谱以大调主音为 1，小调主音为 6。上、下点表示高、低八度。'));
+      for (const [id, visible, numbered] of [['noteNames',true,false], ['noteDegrees',true,true], ['noteOff',false,view.numbered]]) {
+        act(id, visible === view.melody && numbered === view.numbered);
+        $(id).onclick = () => { closePop(); setMelody(visible,numbered); };
+      }
+      place();
+    },
     appearance() {
       $('appearance').setAttribute('aria-expanded', 'true');
       box('外观', '<div id="themeList" role="group" aria-label="外观选项"></div>');
@@ -2141,6 +2270,7 @@
       place();
     },
     align() {
+      if (view.compact) videoMode(false);
       v.pause();
       endCount();
       if (fresh || rawTime < time(0)) seekQ(0);
@@ -2221,6 +2351,9 @@
         ['前后移动一拍', '←　→'],
         ['上一小节 / 下一小节', 'Shift + ←　→'],
         ['上一帧 / 下一帧', ',　.'],
+        ['后退 / 前进 10 秒', 'J　K'],
+        ['收起 / 显示视频', 'V'],
+        ['显示 / 隐藏旋律音', 'T'],
         ['上一音 / 下一音', '[　]'],
         ['减速 / 加速', '−　+'],
         ['循环 / 节拍器', 'L　M'],
@@ -2515,6 +2648,7 @@
       icon('ChevronDown');
   }
   function refreshNotes() {
+    tune = null;
     save();
     silence();
     indexScore();
@@ -2736,6 +2870,10 @@
       e: () => $('edit').click(),
       '?': () => $('help').click(),
       f: big,
+      j: () => skipSeconds(-10),
+      k: () => skipSeconds(10),
+      v: () => videoMode(!view.compact),
+      t: () => setMelody(!view.melody),
       ',': () => stepFrame(-1),
       '.': () => stepFrame(1),
       arrowleft: () => seekQ(e.shiftKey ? neighboringBar(-1) : neighboringBeat(-1)),
@@ -2760,6 +2898,8 @@
   mix();
   rate(cfg.speed);
   act('follow', cfg.auto);
+  updateMelodyControl();
+  if (view.compact) videoMode(true);
   new ResizeObserver(() => {
     layout();
     paintWave(rawTime / duration, true);

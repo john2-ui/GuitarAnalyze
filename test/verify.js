@@ -7,7 +7,7 @@ check(document.querySelectorAll('.revisedNote').length>20,'revisions');
 $('jump').click();$('jumpNo').value=177;$('go').requestSubmit();await wait(350);
 log.push([v.currentTime,$('barNo').textContent,$('paper').scrollTop,$('paper').scrollHeight]);
 check(Math.abs(v.currentTime-325.58)<.15,'seek177');
-$('nextFrame').click();await wait(250);log.push(v.currentTime);
+document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'.',bubbles:true}));await wait(250);log.push(v.currentTime);
 $('revision').click();$('revOff').click();check(document.querySelectorAll('.revisedNote').length===0,'original');
 $('revision').click();$('revOn').click();
 $('rate').click();$("r1").click();await wait(150);

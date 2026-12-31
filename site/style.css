@@ -313,7 +313,7 @@ main {
 #moviebar button {
   padding: 0 7px;
 }
-#moviebar #prevFrame {
+#moviebar #rewind10 {
   margin-left: -7px;
 }
 #moviebar #expand {
@@ -2091,4 +2091,130 @@ kbd {
   .merry #boardWrap:has(#gripKey:not([hidden])) #tuning {
     display: none;
   }
+}
+
+/* The player stays mounted as the audio clock when the picture is collapsed. */
+#studio, #sheet { container-type: inline-size; }
+.skip10 { gap: 3px; font-size: 12px; font-weight: 650; }
+#forward10 svg, #bigNext svg { transform: scaleX(-1); }
+.skip10 svg, #hideVideo svg, #showVideo svg, .melodyTools svg { width: 16px; height: 16px; }
+#hideVideo, #showVideo { font-size: 13px; gap: 4px; }
+#showVideo { display: none; }
+.compactVideo #showVideo { display: inline-flex; color: var(--blue); background: var(--pale); }
+.compactVideo main { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto; }
+.compactVideo #sheet { grid-row: 1; }
+.compactVideo #studio {
+  grid-row: 2;
+  padding: 11px var(--pad);
+  border-top: 1px solid var(--edge);
+  max-height: 32vh;
+}
+.compactVideo #screen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.compactVideo #resizer, .compactVideo #moviebar { display: none; }
+.compactVideo #boardWrap {
+  display: grid;
+  grid-template-columns: min(51%,74vh) minmax(0,1fr);
+  grid-template-rows: auto auto auto auto;
+  column-gap: clamp(18px,2.4vw,40px);
+  padding: 0;
+  margin: 0;
+  align-items: center;
+}
+.compactVideo #board { grid-column: 1; grid-row: 1 / 5; }
+.compactVideo .boardhead, .compactVideo #handGuide, .compactVideo #pickGuide,
+.compactVideo #readout { grid-column: 2; min-width: 0; }
+.compactVideo .boardhead { grid-row: 1; margin: 0; }
+.compactVideo #handGuide { grid-row: 2; }
+.compactVideo #pickGuide { grid-row: 3; }
+.compactVideo #readout { grid-row: 4; }
+@media (max-width:1400px) {
+  .compactVideo #tuning { display:none; }
+  .compactVideo.merry #tuning { display:inline; }
+  .compactVideo.merry #gripKey { display:none; }
+}
+@media (max-width:1160px) {
+  .compactVideo #gripKey, .compactVideo #beats, .compactVideo #edit svg,
+  .compactVideo #handMode svg, .compactVideo #pickMode svg { display:none; }
+  .compactVideo .boardhead { gap: 4px; }
+  .compactVideo #handGuide, .compactVideo #pickGuide, .compactVideo #readout { font-size:12px; }
+}
+@container (max-width:410px) {
+  #moviebar { gap: 2px; }
+  #moviebar button { padding: 0 4px; }
+  #moviebar #magnify span, #moviebar #hideVideo svg { display:none; }
+  #moviebar #precise { font-size: 12px; }
+}
+@container (max-width:350px) {
+  #moviebar { gap: 0; }
+  #moviebar button { font-size: 11px; padding: 0 3px; }
+  #moviebar #precise { font-size: 11px; }
+  #moviebar #magnify { display: none; }
+}
+
+.melodyTools { display: inline-flex; align-items: center; flex: none; border-radius: 8px; }
+.melodyTools:has(.on) { background: var(--pale); }
+.melodyTools button { height:30px; font-size:13px; gap:4px; padding:0 7px; }
+#melody { padding-right: 2px; }
+#melodyOptions { padding: 0 3px; }
+#melodyOptions svg { width: 14px; }
+#melody.on + button { color:var(--blue); }
+.notationList { display:grid; gap:4px; }
+.notationList button { justify-content: space-between; }
+.notationList span { font-size:12px; color:var(--sub); }
+.measure { --note-ink:#087864; }
+[data-theme=dark] .measure { --note-ink:#79e2c9; }
+.melodyNote {
+  position:absolute;
+  transform:translate(-50%,-50%);
+  line-height:1.1;
+  color:var(--note-ink);
+  font-weight:650;
+  white-space:nowrap;
+  z-index:2;
+  cursor:pointer;
+  padding:1px 2px;
+  border-radius:4px;
+}
+.melodyNote.sounding, .melodyNote:hover { color:white; background:#087565; }
+.melodyNote[data-dots]::after {
+  content:attr(data-dots);
+  white-space: pre;
+  position:absolute;
+  left:50%;
+  transform:translateX(-50%);
+  font-size:8px;
+  letter-spacing:1px;
+  line-height:4px;
+  color:var(--note-ink);
+}
+.octaveUp::after { bottom:100%; }
+.octaveDown::after { top:100%; }
+.measure .mLabel .keyChange,
+.measure .hotelNote.melodyFret:not(.now):not(.personal) { color:var(--note-ink); }
+.withMelody #cursor,
+.withMelody .hoverline { top:calc(25px + var(--melody-offset)); }
+@container (max-width:660px) {
+  .sheethead { gap:2px; padding-inline:12px; }
+  .sheethead h2 { display:none; }
+  .sheethead #jump { margin:0; }
+  .sheethead .divider { display:none; }
+  .sheethead #revision, .sheethead #follow { padding:0 5px; }
+}
+@container (max-width:515px) {
+  .sheethead { padding-inline:6px; }
+  #melody > i, #follow > i, #revision > i, #revision .review:before { display:none; }
+  .sheethead #jump { padding-inline:5px; gap:2px; }
+  .sheethead #scale { width:44px; padding:0; }
+  .sheethead button { font-size:12px; }
+}
+@container (max-width:430px) {
+  .sheethead #jump .sub { display:none; }
+  .sheethead #smaller, .sheethead #larger { width:22px; }
 }
