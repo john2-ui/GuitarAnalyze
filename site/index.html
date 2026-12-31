@@ -28,6 +28,8 @@
     <script src="chords.js" defer></script>
     <script src="cameras.js" defer></script>
     <script src="camera.js" defer></script>
+    <link rel="stylesheet" href="workbench.css" />
+    <script src="workbench.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -47,6 +49,7 @@
         <span>Sungha Jung</span>
       </span>
       <div class="flex"></div>
+      <button id="tools" title="练习工具"><i data-i="Guitar"></i>练习工具</button>
       <button id="layoutMode" data-open="layoutMode" title="布局与练习提示"><span id="layoutName">跟练</span><i data-i="ChevronDown"></i></button>
       <button id="saved" data-open="saved" title="收藏和管理练习片段">
         <i data-i="Bookmark"></i>
@@ -257,6 +260,11 @@
     <dialog id="modal"></dialog>
     <button id="returnLesson" hidden>结束慢练 · 恢复原速</button>
     <div id="movieMsg" role="status" hidden></div>
+    <div id="practiceStrip" hidden></div>
+    <dialog id="lab" aria-label="练习工具">
+      <div id="labHead"><h2>练习工具</h2><span id="labSong"></span><button id="labClose" aria-label="关闭练习工具"><i data-i="X"></i></button></div>
+      <nav id="labTabs"></nav><div id="labBody"></div>
+    </dialog>
     <div id="toast" role="status" hidden></div>
   </body>
 </html>

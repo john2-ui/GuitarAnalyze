@@ -67,6 +67,7 @@
     if (parent) parent.append(n);
     return n;
   }
+  let lab;
   const settingsKey = 'xianpai.' + song + '.practice.v1';
   const viewKey = 'xianpai.studyView.v1';
   const view = { compact: false, melody: false, numbered: false, chords: false };
@@ -148,7 +149,7 @@
       snapshot=next;
     }
     try {
-      localStorage.setItem(settingsKey, JSON.stringify(lessonReturn?{...cfg,speed:lessonReturn.speed}:cfg));
+      localStorage.setItem(settingsKey, JSON.stringify(lab?.original?{...cfg,speed:lab.original.speed,camera:lab.original.camera}:lessonReturn?{...cfg,speed:lessonReturn.speed}:cfg));
     } catch {
       failedAt=Date.now(); toast('未能保存设置，本次调整仅在窗口内生效');
     }
@@ -326,7 +327,7 @@
     storedAt = Date.now();
     try {
       checkDay();localStorage.setItem(statsKey,JSON.stringify(stats));
-      localStorage.setItem(positionKey,JSON.stringify({t:rawTime,fresh,loop:lessonReturn?lessonReturn.loop:loop,looping:lessonReturn?lessonReturn.looping:looping,metro}));
+      localStorage.setItem(positionKey,JSON.stringify({t:rawTime,fresh,loop:lab?.original?lab.original.loop:lessonReturn?lessonReturn.loop:loop,looping:lab?.original?lab.original.looping:lessonReturn?lessonReturn.looping:looping,metro}));
     } catch {
       if (!cannotStore) toast('播放位置只会保留到本次关闭窗口');
       cannotStore=true;
@@ -952,9 +953,10 @@
   };
   const chordText=chord=>!merry || cfg.chordText==='real' ? chord.name : cfg.chordText==='both'?chord.shape+' · '+chord.name:chord.shape;
   let stopAudition;
-  function chordCard(b,chord) {
+  function chordCard(b,chord,index=0) {
     closePop();opener=chord.el;opened='diagram';
-    const voice=window.Chords.voicing(song,b.n,chord);
+    const variations=window.Chords.variations(song,b.n,chord);
+    const voice=variations[index];
     if(!voice)return;
     const frets=voice.frets, start=Math.max(1,Math.max(...frets)-3);
     const first= Math.min(start,...frets.filter(n=>n>0));
@@ -975,6 +977,13 @@
       '<div class="lessonTag">构成音　'+chord.tones.map(t=>t.name).join('　')+(chord.bass?' · 低音 '+chord.bass:'')+'</div>'+art+'</svg>'+
       small('○ 空弦　× 不弹　数字为'+(merry?'夹三品后的相对':'')+'品位。示范完整和弦，实际分解以指板为准。')+
       '<div class="multi">'+btn('hearChord','试听和弦','primary')+btn('closeChord','回到谱面')+'</div>');
+    if(variations.length>1){
+      const list=node('div','multi',pop);
+      variations.forEach((_,i)=>{
+        const el=node('button',i===index?'on':'',list);el.textContent=i?'按法 '+(i+1):'常用';
+        el.onclick=()=>chordCard(b,chord,i);
+      });
+    }
     $('hearChord').onclick=()=>{
       unlock();v.pause();endCount();stopAudition?.();
       if(!cfg.master)return toast('当前总音量为零');
@@ -1202,6 +1211,7 @@
       rows.push(bars.slice(start, stop));
       start = stop;
     }
+    if(lab?.focus){rows=lab.focusRows(rows);gap=Math.min(28,gap*1.45);}
     const root = document.createDocumentFragment();
     highlighted = -1;
     lastBoard = '';
@@ -1268,7 +1278,7 @@
         if (view.melody) printMelody(b);
       }
     }
-    lines.replaceChildren(root);
+    lines.replaceChildren(root);lab?.decorate();
     currentBar = null;
     lastBeat = -1;
     renderLoop();
@@ -1545,6 +1555,7 @@
     $('round').textContent=(cfg.lock?'锁定 · ':'')+'第 '+(rounds+1)+' 轮'+(cfg.ramp ? (cfg.speed*100>=cfg.goal?' · 达标':' · ↗'+cfg.goal+'%'):'');
   }
   function renderLoop() {
+    lab?.filter();
     const span=looping&&loop ? loop.join(',') : '';
     if(span!==lastSpan && !drag){rounds=0; lastSpan=span;}
     showRound();
@@ -1894,6 +1905,7 @@
   function seek(t, opts = {}) {
     playedFrom=null;
     t = clip(t, 0, duration - 0.001);
+    if(!opts.keep)lab?.outside(t);
     endCount();
     silence();
     reveal();
@@ -1925,6 +1937,7 @@
     seek((Math.floor(base * fps + 0.00001) + n + 0.35) / fps, { keep: true });
   }
   function toggleLoop() {
+    if(lab?.queued){lab.cancel();return;}
     endCount();
     if(lessonReturn){finishLesson();return;}
     if (looping) {
@@ -1989,6 +2002,7 @@
     } else run();
   }
   function nextRound(ended=false) {
+    if(lab?.round())return;
     if(lessonReturn && !lessonReturn.repeat){finishLesson();return;}
     rounds++;stats.laps++;
     if(!lessonReturn && cfg.ramp && rounds%cfg.every===0 && cfg.speed*100<cfg.goal)
@@ -3325,6 +3339,7 @@
       old = opened;
     closePop();
     if (old === name) return;
+    if(lab?.queued && ['loop','lesson','saved','library','align','edit'].includes(name))lab.cancel();
     if(lessonReturn && ['lesson','loop','saved','library','speed','align'].includes(name)) finishLesson();
     if (name !== 'help' && name !== 'edit') {
       opener = b;
@@ -3353,6 +3368,7 @@
   };
   window.addEventListener('resize', place);
   document.addEventListener('keydown', (e) => {
+    if($('lab').open)return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase()==='z' && !modal.open && !e.target.matches('input,textarea,[contenteditable]')) {
       e.preventDefault();historyChange(e.shiftKey);return;
     }
@@ -3405,6 +3421,23 @@
       actions[k]();
     }
   });
+  const practiceAPI={
+    song,$,v,clip,fmtQ,clock,here,fingers,time,quarter,toast,node,stats,cfg,save,title,closePop,layout,rate,
+    pitch,barAt,videoMode,mix,unlock,levels,rangeText,silence,renderLoop,remember,total,beats,grid,
+    get events(){return events;}, get bars(){return bars;}, get current(){return currentBar;},
+    get pos(){return pos;},get loop(){return looping?loop:null;},get speed(){return cfg.speed;},
+    get countdown(){return countIn;},get metro(){return metro;},get view(){return view;},
+    get master(){return masterBus;},get ctx(){return ctx;},
+    snap:q=>grid[indexAt(grid,q+.000001,x=>x)],after:nextGrid,
+    picks:e=>picking.digits[e.tick],digits:e=>handPlan.digits[e.tick],grip:e=>gripAt(e,e.q),
+    lesson:e=>lessonInfo(e,gripAt(e,e.q)),endLesson:finishLesson,
+    snapshot:()=>({loop,looping,rounds,speed:cfg.speed,camera:cfg.camera,compact:view.compact}),
+    restore(o){loop=o.loop;looping=o.looping;renderLoop();rounds=o.rounds;changeCamera(o.camera);if(view.compact!==o.compact)videoMode(o.compact);rate(o.speed);remember(true);},
+    seek:seekQ,play:()=>startPlayer(),pause(){endCount();v.pause();},
+    camera(value){if(view.compact)videoMode(false);changeCamera(value);},
+    setLoop(a,b){loop=[a,b];looping=true;rounds=0;renderLoop();}
+  };
+  lab=window.Workbench(practiceAPI);
   revisionLabel();
   makeOverrides();
   mix();

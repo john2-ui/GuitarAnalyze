@@ -1,0 +1,34 @@
+#tools {color:var(--blue);font-weight:600;font-size:13px;gap:5px}
+#lab {width:min(820px,94vw);max-height:90vh;padding:0;border-radius:18px;background:var(--bg);color:var(--ink)}
+#lab[open]{display:grid;grid-template-columns:144px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:min(630px,88vh)}
+#labHead {grid-column:1/-1;display:flex;align-items:center;gap:16px;padding:14px 20px;border-bottom:1px solid var(--edge)}
+#labSong{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--sub)}
+#labTabs {padding:12px;border-right:1px solid var(--edge);overflow:auto}
+#labTabs button {display:block;width:100%;margin:3px 0;text-align:left;padding:8px 12px}
+#labBody {padding:19px 23px 26px;overflow:auto;background:white}
+[data-theme=dark] #labBody {background:#141d2a}
+#lab button,#practiceStrip button {height:auto;min-height:31px;font-size:13px;padding:6px 11px;border-radius:7px}
+#labBody button,#practiceStrip button {background:var(--pale);color:var(--blue)}
+#lab button.hot {background:#265ce5;color:white}
+#lab button:hover {filter:brightness(.91)}
+#lab .labLine{display:block;flex:1;text-align:left;background:transparent;color:var(--ink);overflow-wrap:anywhere;white-space:normal;padding:9px 0;line-height:1.55}
+#lab .labLine:hover {color:var(--blue)}
+.labTitle{font-weight:650;font-size:16px;line-height:1.55;color:var(--ink);margin:6px 0}
+.labInfo,.moveLine{font-size:13px;line-height:1.7;color:var(--sub);margin:8px 0}
+.moveLine{color:var(--ink);border-bottom:1px solid var(--edge);margin:4px 0}
+.labRow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-block:8px}
+.labList .labRow{border-top:1px solid var(--edge);margin:0}
+.labField{display:grid;gap:5px;color:var(--sub);font-size:12px}
+.labCheck{display:flex;align-items:center;gap:5px;cursor:pointer;font-size:13px;margin-block:10px}
+.labCheck input{width:16px;height:16px;accent-color:var(--blue)}
+#lab input:not([type=checkbox]),#lab select,#lab textarea {border:1px solid var(--edge);border-radius:6px;color:var(--ink);background:var(--bg);padding:6px;font:inherit}
+#lab textarea{resize:vertical;width:100%;height:89px;user-select:text}
+.motion svg{width:100%;background:#1c2b43;border-radius:12px;text-anchor:middle;fill:white}
+.difficulty {position:absolute;left:4%;right:4%;top:1px;height:3px;border-radius:2px;opacity:.9}
+.measure .labMark{position:absolute;top:4px;transform:translateX(-50%);z-index:4;font-size:13px;line-height:1;background:var(--bg);color:#c28223;padding:1px;height:19px}
+#practiceStrip{position:fixed;bottom:calc(var(--foot) + 4px);left:50%;transform:translateX(-50%);z-index:8;display:flex;align-items:center;gap:7px;padding:4px 8px;border-radius:10px;background:var(--bg);box-shadow:0 2px 12px #12234333;border:1px solid var(--edge)}
+#practiceStrip p{margin:0}
+.focused .line[hidden],#practiceStrip[hidden]{display:none!important}
+@media(max-width:1340px){.artist span{display:none}}
+@media(max-width:1210px){.artist{display:none}}
+@media(max-width:1110px){#align span,#saved span {display:none}#head{gap:2px}}

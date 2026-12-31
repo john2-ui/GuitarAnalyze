@@ -136,5 +136,34 @@ window.Chords = (() => {
     const frets=Array.from(shape,t=>t==='x'?null:+t);
     return {frets,notes:frets.flatMap((f,i)=>f===null?[]:[pitches[i]+capo+f])};
   }
-  return {forBar,voicing};
+  function variations(song,n,chord){
+    const base=voicing(song,n,chord);
+    if(!base)return [];
+    const result=[base], capo=song==='merry'?3:0, open=[40,45,50,55,59,64].map(x=>x+capo);
+    const pcs=new Set(chord.tones.map(t=>t.pc)), shapes=[];
+    for(let lo=1;lo<=10;lo++){
+      const walk=(i,frets,notes)=>{
+        if(i===6){
+          if(notes.length<Math.max(4,pcs.size) || new Set(notes.map(x=>x%12)).size!==pcs.size)return;
+          const used=frets.filter(Boolean), minimum=Math.min(...used);
+          if(used.filter(x=>x!==minimum).length+1>4 || Math.max(...used)-minimum>3)return;
+          if(String(frets)!==String(base.frets))shapes.push({frets,notes,minimum});
+          return;
+        }
+        if(!notes.length || i===5)walk(i+1,[...frets,null],notes);
+        for(let f=lo;f<lo+4;f++){
+          const midi=open[i]+f;
+          if(!pcs.has(midi%12)||(!notes.length && midi%12!==chord.bassPC))continue;
+          walk(i+1,[...frets,f],[...notes,midi]);
+        }
+      };
+      walk(0,[],[]);
+    }
+    for(const item of shapes.sort((a,b)=>b.notes.length-a.notes.length||a.minimum-b.minimum)){
+      if(result.length>=3)break;
+      if(result.every(v=>Math.abs(Math.min(...v.frets.filter(Boolean))-item.minimum)>=2))result.push(item);
+    }
+    return result;
+  }
+  return {forBar,voicing,variations};
 })();
