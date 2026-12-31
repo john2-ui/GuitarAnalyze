@@ -70,6 +70,147 @@
 #moviebar #expand{margin-right:0}
 #boardWrap:has(#handGuide:not([hidden])) #readout{padding-top:4px;height:30px}
 @media(max-height:780px){#boardWrap:has(#handGuide:not([hidden])) #readout{padding-top:1px;height:26px}}
-@media(min-width:960px){
-  body:not(.compactVideo) #screen:not(.big){max-width:var(--fit-video,100%)}
+/* Keep the native title buttons centred in the same 64 pt header at every size. */
+body:not(.compactVideo) #screen:not(.big){max-width:var(--fit-video,100%)}
+@media (max-width:979px) {
+  :root{--pad:12px}
+  #head{padding-right:10px}
+  #head h1{min-width:0}
+  #head #library{max-width:100%;margin-left:0}
+  #songTitle{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  #head button{flex:none;padding-inline:6px}
+  .brand + .divider{margin-inline:6px}
+  #studio{padding:10px}
+  #moviebar, #boardWrap{container-type:inline-size}
+  .controls{display:flex;justify-content:space-between}
+  .controls .transport{gap:2px}
+  #mix{margin:0}
+  #labTabs{padding:6px}
+  #labBody{padding:12px}
+}
+@media (max-width:800px) {
+  #head .brand,#head .divider{display:none}
+  #head h1{font-size:16px}
+  #head #library{gap:4px;padding-left:0}
+  #head .systemBadge{display:none}
+  :root{--foot:97px}
+  footer{padding-block:9px 7px}
+  #loopLabel.long{max-width:117px}
+}
+@media (max-width:620px) {
+  #head{gap:0;padding-right:4px}
+  #head button{padding-inline:4px}
+  #head #tools{font-size:0;gap:0}
+  #head #help, #head #nightMode{width:28px}
+  #layoutMode{gap:1px;font-size:12px}
+  #lab[open]{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr)}
+  #labHead{padding:6px 12px;gap:8px}
+  #labTabs{display:flex;overflow-x:auto;padding:3px 6px;gap:2px}
+  #labTabs button{flex:none;width:auto;margin:0}
+  .songGrid{grid-template-columns:minmax(0,1fr);gap:8px}
+  #practiceStrip{max-width:98vw;overflow-x:auto}
+  #practiceStrip>*{flex:none}
+  #loopLabel.long{max-width:clamp(56px,100vw - 382px,117px);overflow:hidden;text-overflow:ellipsis}
+  #bigTools{gap:1px}
+}
+@media (max-width:465px) {
+  #head #library{font-size:14px}
+  #head #layoutMode i{display:none}
+}
+/* Low tiles keep the score and transport in view. Only the studio scrolls if
+   a long multi-string explanation needs more height than the tile offers. */
+@media (max-height:620px) {
+  :root{--foot:84px;--pad:10px}
+  footer{padding-block:9px 4px}
+  #track{height:26px}
+  #play{height:37px;width:37px}
+  #studio{padding-block:6px}
+  #boardWrap{margin-block:auto}
+  body:not(.compactVideo) #boardWrap{max-width:clamp(350px,calc(120vh - 220px),620px)}
+  .sheethead{height:40px}
+  #moviebar button,.boardhead button{height:28px}
+  #moviebar{margin-top:1px}
+  #cameraHint{font-size:10px;top:3px;left:3px;padding:1px 4px}
+  #lines{padding-top:4px}
+  #labHead{padding-block:6px}
+}
+/* A tall half screen has room for a full-width score under the two hands. */
+@media (min-width:630px) and (max-width:979px) and (max-aspect-ratio:1/1) {
+  /* A longer fingering hint must not move the score or rebuild its hit targets. */
+  body:not(.compactVideo) main{grid-template-columns:100%;grid-template-rows:min(42vh,calc(26vw + 74px)) minmax(0,1fr)}
+  #resizer{display:none}
+  body:not(.compactVideo) #studio{
+    display:grid;grid-template-columns:minmax(0,46fr) minmax(0,54fr);
+    grid-template-rows:auto auto;gap:4px 14px;align-content:safe center;
+    border-bottom:1px solid var(--edge)
+  }
+  body:not(.compactVideo) #screen:not(.big){max-width:100%;align-self:end}
+  #moviebar{grid-column:1;grid-row:2;align-self:start;margin:0}
+  #boardWrap{grid-column:2;grid-row:1/3;padding:0}
+}
+@media (max-width:629px) {
+  body:not(.compactVideo) main{grid-template-columns:100%;grid-template-rows:minmax(0,clamp(44%,100% - 275px,57%)) minmax(0,1fr)}
+  #resizer{display:none}
+  #studio{padding-block:6px;border-bottom:1px solid var(--edge)}
+  body:not(.compactVideo) #screen:not(.big){max-width:min(var(--fit-video,100%),max(120px,calc(44vh - 125px)));border-radius:7px}
+  #boardWrap{margin:0}
+  .compactVideo #boardWrap{display:block}
+  .compactVideo #studio{max-height:34vh}
+  #moviebar{max-width:450px}
+}
+@media (max-width:629px) and (max-height:660px) {
+  body:not(.compactVideo) main{grid-template-rows:clamp(72px,37%,132px) minmax(0,1fr)}
+  body:not(.compactVideo) #studio{
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,51%);
+    grid-template-rows:100% auto;gap:6px;padding:4px 8px
+  }
+  body:not(.compactVideo) #screen:not(.big){
+    height:100%;width:auto;justify-self:center;max-width:100%
+  }
+  #moviebar{grid-column:2;grid-row:1;display:grid;grid-template-columns:repeat(12,1fr);gap:1px;height:auto}
+  #moviebar .flex{display:none}
+  #moviebar #rewind10,#moviebar #forward10{grid-column:span 3}
+  #moviebar #precise{grid-column:span 6;text-align:center}
+  #moviebar #camera,#moviebar #hideVideo,#moviebar #magnify,#moviebar #expand{grid-column:span 3;justify-self:center}
+  #boardWrap{grid-column:1/-1}
+}
+@media (max-height:355px) {
+  :root{--foot:68px}
+  #chapters{display:none}
+  footer{padding-block:3px}
+  #track{height:20px}
+  .sheethead{height:34px}
+  .compactVideo #studio{max-height:26vh}
+  #pop:has(#choices){padding:9px}
+  #pop:has(#choices) .pophead{margin-bottom:4px}
+  #choices{gap:3px}
+  #choices .songRow{height:50px}
+  #choices .songInfo{gap:0}
+  #cameraHint{max-width:94%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media (max-width:979px) {
+  .compactVideo #boardWrap{gap:2px 10px;grid-template-columns:min(44%,72vh) minmax(0,1fr)}
+  .compactVideo .boardhead h2,.compactVideo #tuning,.compactVideo #strength>span:first-child{display:none}
+  .compactVideo #strength{min-width:0}
+  .compactVideo #readout{gap:3px}
+  .compactVideo .boardhead button{padding-inline:4px}
+}
+@container (max-width:366px) {
+  #moviebar #precise{font-size:10px}
+  #moviebar button{gap:1px;padding-inline:2px}
+  #moviebar #rewind10{margin-left:0}
+  #moviebar #camera{width:48px;padding-inline:2px}
+  #strength #meter,#tempo svg,#readout #beats{display:none}
+  #readout #strength{min-width:0}
+  #readout #tempo,#readout #posText{white-space:nowrap;font-size:11px}
+  #readout #lesson{max-width:57px;margin-left:0;text-overflow:ellipsis}
+}
+@container (max-width:460px) {
+  .sheethead{gap:1px;padding-inline:5px}
+  .sheethead #melody span,.sheethead #followLabel,.sheethead #showVideo i{display:none}
+  .sheethead #melody>i,.sheethead #follow>i{display:flex}
+  .sheethead #showVideo{padding-inline:3px;font-size:12px}
+  .sheethead #melody{padding-left:4px}
+  .sheethead #scale{width:35px}
+  .sheethead #larger{margin:0}
 }

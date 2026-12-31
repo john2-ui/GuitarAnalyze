@@ -1194,6 +1194,9 @@
     const padX = parseFloat(getComputedStyle(lines).paddingRight);
     const avail = Math.floor(paper.clientWidth - 2 * padX - 17);
     if (avail < 50) return;
+    // At 100% leave room for all six strings even in the shortest tile.
+    // Preserve horizontal beat positions and honour manual zoom.
+    const heightLimit = Math.max(10, paper.clientHeight / 6.15) * cfg.zoom / 100 / 42.276;
     let gap = (15.7 * cfg.zoom) / 100,
       rows = [],
       start = 0;
@@ -1225,9 +1228,9 @@
       const r = node('div', 'line', root),
         sum = row.reduce((s, b) => s + b.w, 0);
       const dense = !engrave && row[0].n >= 169 && row[0].n <= 184;
-      const unit = dense
+      const unit = Math.min(heightLimit, dense
         ? Math.min(gap, avail / 19) / 42.276
-        : clip(avail / sum, (gap / 42.276) * 0.87, (gap / 42.276) * 1.12);
+        : clip(avail / sum, (gap / 42.276) * 0.87, (gap / 42.276) * 1.12));
       if (!engrave && row[0].n === 185)
         r.style.maxWidth = Math.min(avail, Math.round(sum * unit * 1.12)) + 'px';
       const tall = engrave || row.some((b) => b.n >= 18 && b.n <= 184),
@@ -1295,9 +1298,15 @@
       bottom = top + row.offsetHeight,
       y = paper.scrollTop;
     if (top < y - 4 || bottom > y + paper.clientHeight + 3) {
-      const scrollTarget = Math.max(0, top - Math.min(90, paper.clientHeight * 0.14));
+      // In short tiles the title, chords and rhythm can take more than one
+      // viewport. Keep the strings visible first, including on the last line.
+      const labels = row.querySelectorAll('.tune');
+      const margin = Math.min(90, paper.clientHeight * .14);
+      const start = row.offsetHeight > paper.clientHeight && labels.length===6
+        ? top + (labels[0].offsetTop + labels[5].offsetTop + labels[0].offsetHeight - paper.clientHeight)/2
+        : top - Math.min(margin,paper.clientHeight - row.offsetHeight);
       paper.scrollTo({
-        top: scrollTarget,
+        top: Math.max(0,start),
         behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant',
       });
     }
@@ -2238,7 +2247,8 @@
   };
   split.onpointermove = (e) => {
     if (split.hasPointerCapture(e.pointerId)) {
-      cfg.panels = clip((e.clientX / innerWidth) * 100, 33, Math.min(62, 100 - 42000 / innerWidth));
+      const min = Math.max(33, 29000 / innerWidth);
+      cfg.panels = clip((e.clientX / innerWidth) * 100, min, Math.max(min, Math.min(62, 100 - 39700 / innerWidth)));
       ratio(cfg.panels);
     }
   };
@@ -3442,12 +3452,12 @@
   lab=window.Workbench(practiceAPI);
   // Wide, short windows still need room for the full fingering panel.
   const fitStudio=new ResizeObserver(()=>{
-    if(view.compact||innerWidth<960)return;
+    if(view.compact)return;
     const studio=$('studio'),tools=$('moviebar'),panel=$('boardWrap');
     const spacing=getComputedStyle(studio);
     const available=studio.clientHeight-parseFloat(spacing.paddingTop)-parseFloat(spacing.paddingBottom)
       -tools.offsetHeight-parseFloat(getComputedStyle(tools).marginTop)-panel.offsetHeight-2;
-    studio.style.setProperty('--fit-video',Math.floor(Math.max(144,available)*16/9)+'px');
+    studio.style.setProperty('--fit-video',Math.floor(Math.max(innerHeight < 620 ? 100 : 144,available)*16/9)+'px');
     camera.render(true);
   });
   for(const id of ['studio','boardWrap','moviebar'])fitStudio.observe($(id));

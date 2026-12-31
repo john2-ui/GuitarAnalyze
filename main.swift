@@ -239,7 +239,15 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         #if WEB_TEST
         configuration.userContentController.add(self, name:"simulateSystemDark")
         #endif
-        let area = NSScreen.main?.visibleFrame ?? NSRect(x:0,y:0,width:1440,height:900)
+        #if WEB_TEST
+        // The AX driver uses a specific display, independent of keyboard focus.
+        let secondary = ProcessInfo.processInfo.environment["TEST_SCREEN"] == "secondary"
+        let display = secondary ? NSScreen.screens.dropFirst().first : NSScreen.screens.first
+        if secondary && display == nil { fail("没有第二台显示器"); return }
+        #else
+        let display = NSScreen.main
+        #endif
+        let area = display?.visibleFrame ?? NSRect(x:0,y:0,width:1440,height:900)
         var width = min(1440, area.width)
         var height = min(900, area.height)
         #if WEB_TEST
@@ -260,7 +268,16 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
         window.toolbar = header
         // AppKit can grow a titled window when attaching a toolbar.
         window.setFrame(rect, display:false)
-        window.minSize = NSSize(width:980,height:680)
+        // Window managers set AXSize in points. Allow half, third and quarter
+        // tiles on laptop displays, and let the practice view reflow inside.
+        let minimum = NSSize(width:420,height:300)
+        window.minSize = minimum
+        // Some AppKit versions add the unified toolbar to the requested
+        // minimum even though .fullSizeContentView already covers it.
+        let toolbarAllowance = window.minSize.height - minimum.height
+        if toolbarAllowance > 0 {
+            window.minSize = NSSize(width:minimum.width,height:minimum.height - toolbarAllowance)
+        }
         window.collectionBehavior = [.fullScreenPrimary]
         window.isReleasedWhenClosed = false
         let content = window.contentView!
@@ -533,7 +550,7 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
     private func runTestScript(_ webView: WKWebView) {
         let env = ProcessInfo.processInfo.environment
         let folder = URL(fileURLWithPath:#filePath).deletingLastPathComponent().appendingPathComponent("test").resolvingSymlinksInPath()
-        let allowed = ["smoke.js","storage.js","system.js","study.js","switch.js","theme.js","triple.js","verify.js","canon-review.js","chords.js","grip-board.js","hands.js","hotel-positions.js","hotel-review.js","hotel-tone.js","loop-resize.js","merry-functions.js","merry-positions.js","positions.js","rehearsal.js","lessons.js","practice.js","resume.js","visual.js","workbench.js","training.js","takes.js","import.js","feedback.js","fullscreen.js"]
+        let allowed = ["smoke.js","storage.js","system.js","study.js","switch.js","theme.js","triple.js","verify.js","canon-review.js","chords.js","grip-board.js","hands.js","hotel-positions.js","hotel-review.js","hotel-tone.js","loop-resize.js","merry-functions.js","merry-positions.js","positions.js","rehearsal.js","lessons.js","practice.js","resume.js","visual.js","workbench.js","training.js","takes.js","import.js","feedback.js","fullscreen.js","tiling.js"]
         guard let script = env["TEST_SCRIPT"], allowed.contains(URL(fileURLWithPath:script).lastPathComponent),
               let source = try? String(contentsOf:folder.appendingPathComponent(URL(fileURLWithPath:script).lastPathComponent), encoding:.utf8) else { fail("找不到测试程序"); return }
         DispatchQueue.main.asyncAfter(deadline:.now()+0.35) {
@@ -549,6 +566,7 @@ final class Player: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigat
                 }
             }
             var testArgs: [String:Any] = [:]
+            if script == "tiling.js", env["TEST_TILES"] == "1" { testArgs["waitForTiles"] = true }
             if script == "import.js", let path = env["TEST_GP"], path.hasSuffix(".gp"),
                let data = try? Data(contentsOf:URL(fileURLWithPath:path)), data.count < 16000000 {
                 testArgs["gpData"] = data.base64EncodedString()

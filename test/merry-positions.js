@@ -14,13 +14,18 @@ for(const b of bars){
    const hit=document.elementFromPoint(px,py);
    hit.dispatchEvent(new PointerEvent('pointerdown',{clientX:px,clientY:py,bubbles:true}));
    hit.dispatchEvent(new PointerEvent('pointerup',{clientX:px,clientY:py,bubbles:true}));
+   // WebKit queues consecutive seeks. Inspect the decoder after this
+   // specific click has settled, before dispatching the next click.
+   if(v.seeking){
+     await new Promise((resolve,reject)=>{
+       const timeout=setTimeout(()=>reject(Error('video seek timeout '+b.n+' / '+tick)),2500);
+       v.addEventListener('seeked',()=>{clearTimeout(timeout);resolve()},{once:true});
+     });
+     played++;
+   }
    const dt=Math.abs(v.currentTime-tm.get(tick));
    if(dt>.002||+barNo.textContent!==b.n||!isFinite(dt))miss.push([b.n,tick,x,dt,v.currentTime,barNo.textContent,hit.className]);
    error=Math.max(error,dt);checked++;
- }
- if(b.n%12===0||b.n===224){
-   await new Promise((resolve,reject)=>{if(!v.seeking)return resolve();v.addEventListener('seeked',resolve,{once:true});setTimeout(()=>reject(Error('video seek timeout')),1500)});
-   played++;
  }
 }
 await pause(250);

@@ -33,6 +33,7 @@ body {
 }
 body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 64px minmax(0, 1fr) var(--foot);
 }
 [hidden] {
@@ -186,7 +187,7 @@ h1 {
 }
 main {
   display: grid;
-  grid-template-columns: var(--left) 1px minmax(0, 1fr);
+  grid-template-columns: clamp(290px, var(--left), 100% - 397px) 1px minmax(0, 1fr);
   min-height: 0;
 }
 #studio {
@@ -1201,9 +1202,6 @@ kbd {
   }
 }
 @media (max-width: 760px) {
-  body {
-    grid-template-rows: 52px minmax(0, 1fr) 100px;
-  }
   header {
     padding: 0 10px;
   }
@@ -1212,8 +1210,6 @@ kbd {
   .artist,
   #saved span,
   #align span,
-  #resizer,
-  #boardWrap,
   #mix span,
   .sound #mute,
   .practice .divider,
@@ -1233,32 +1229,8 @@ kbd {
   h1 {
     font-size: 16px;
   }
-  header button {
-    width: 32px;
-    padding: 4px;
-  }
-  main {
-    grid-template-columns: 100%;
-    grid-template-rows: minmax(0, 37%) 1fr;
-  }
-  #studio {
-    padding: 6px 12px 0;
-    overflow: hidden;
-  }
-  #screen {
-    height: calc(100% - 34px);
-    width: auto;
-    max-width: 100%;
-    border-radius: 7px;
-  }
-  #screen.big {
-    inset: 52px 0 100px;
-    width: 100%;
-    height: auto;
-  }
   #moviebar {
     height: 32px;
-    max-width: 440px;
     margin: 0;
   }
   #moviebar button {
@@ -1304,7 +1276,7 @@ kbd {
     margin-inline: 3px;
   }
   #loopLabel {
-    max-width: 44px;
+    max-width: 90px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
